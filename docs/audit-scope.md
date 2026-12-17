@@ -47,12 +47,16 @@ eliminated).
 
 ## 4. Known gaps (do not file these as findings; verify the docs match)
 
-- No constant-time verification of message paths (`dudect` not run).
+- Constant-time status is a dudect measurement, not a proof: derivation/
+  encrypt paths measured 2026-12-17, max t ≤ 4.01 (< 5 threshold),
+  local-only and not CI-gated (see `docs/security-posture.md`).
 - No fuzzing with sanitizers (stable-only `xtask fuzz` corpus instead).
 - TreeKEM is MLS-shaped, not RFC 9420; no interop claim.
 - Rekey ciphertexts are unauthenticated: injection causes desync (DoS),
   never key leakage; the session fails loud (re-handshake demand).
-- `unsafe` surface: 15 sites, documented per-site in code comments.
+- `unsafe` surface: 15 sites, documented per-site in code comments;
+  `HardenedBuffer` paths (null-memory) miri-tested 2026-12-17, libc FFI
+  sites review-only (not miri-reachable).
 
 ## 5. Model↔code correspondence checklist
 

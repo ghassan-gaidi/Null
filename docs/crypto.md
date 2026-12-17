@@ -187,7 +187,8 @@ rekey (`model/ratchet.spthy`; tests + KATs today).
 
 Not claimed: deniable-responder KCI (false by construction — anyone can
 encapsulate to B and compute the root), formal observational-equivalence
-deniability, side-channel resistance (`dudect` not run), and post-quantum
+deniability, side-channel resistance beyond a local dudect measurement
+(2026-12-17, below threshold — see `docs/security-posture.md`), and post-quantum
 security of the *classical* ECDH component itself (the 50-message/7-day
 Kyber rekey cadence is what bounds Harvest-now-decrypt-later exposure).
 

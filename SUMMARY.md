@@ -341,8 +341,8 @@ rest is covered by tests/KATs/fuzz and stated as such.
 | Deniable-responder KCI | — | **False by construction** (anyone can encapsulate to B); deliberately no lemma |
 | TreeKEM PCS / fork / gap / replay | Tests | Chaos-tested, not machine-proved |
 | No silent downgrade | `downgrade.rs` 10-case matrix | Tested |
-| Memory safety of `unsafe` (15 sites) | Rust + audit-scope review | miri ❨target❩ — not run (nightly) |
-| Constant-time message paths | dudect ❨target❩ | Not run |
+| Memory safety of `unsafe` (15 sites) | Rust + audit-scope review + miri | `HardenedBuffer` alloc/slice/dealloc paths run UB-free under miri (null-memory 5/5, 2026-12-17); libc FFI sites review-only (not miri-reachable) |
+| Constant-time message paths | dudect | Measured 2026-12-17 (x86_64): `initial_root_key` max t 4.01/1.56 (two runs), `Session::encrypt` 1.81 — below the >5 flag threshold; local-only, not CI-gated, not a proof |
 | Sanitizer fuzzing | cargo-fuzz + ASan/etc. ❨target❩ | Stable-channel corpus shipped instead |
 
 ### Model↔code correspondence

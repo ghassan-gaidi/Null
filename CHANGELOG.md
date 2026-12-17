@@ -4,6 +4,18 @@ All notable changes to Null are listed below. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versioning follows
 [SemVer](https://semver.org/) loosely (single-binary messenger, one release line).
 
+## [Unreleased]
+
+### Added
+
+- Nightly verification harnesses (scoped, 2026-12-17): miri over
+  `null-memory`'s `HardenedBuffer` paths (5/5 tests; libc FFI sites are not
+  miri-reachable) and a dev-only dudect harness
+  (`crates/null-crypto/examples/dudect_derivation.rs`) measuring the
+  `initial_root_key` / `Session::encrypt` paths (max t ≤ 4.01 over two
+  local runs, below the >5 flag threshold; not CI-gated). See
+  `docs/security-posture.md` §2 for exact scope.
+
 ## [2.0.0] — 2026-09
 
 Null v2.0: post-quantum, metadata-resistant terminal messenger with the

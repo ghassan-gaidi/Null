@@ -87,8 +87,9 @@ randomized flows per execution.
 - **Ratchet phase formal proofs**: stated in `model/ratchet.spthy`,
   automated proving of the chain-update loop in progress. Today: tests +
   KATs + fuzz, per `model/README.md`.
-- **miri** (unsafe blocks), **sanitizer fuzzing** (cargo-fuzz), **dudect**
-  (constant-time) — nightly-only harnesses, roadmap.
+- **Sanitizer fuzzing** (cargo-fuzz) — nightly-only, roadmap. (Miri over
+  `null-memory`'s `HardenedBuffer` and dudect over the derivation/encrypt
+  paths ran 2026-12-17; exact scope in `docs/security-posture.md` §2.)
 - **Wycheproof-style cross-check** of ML-KEM/ML-DSA against a second
   implementation (future work, noted in `vectors/README.md`).
 - **Tor/I2P/Nym interop tests against real daemons** — CI has no daemons;
