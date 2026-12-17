@@ -9,7 +9,7 @@ use rand::{rngs::OsRng, RngCore};
 use std::alloc::{alloc_zeroed, dealloc, Layout};
 use zeroize::Zeroize;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(miri)))]
 mod os {
     pub use libc::{
         c_void, madvise, mlock, munlock, prctl, MADV_DONTDUMP, MADV_WILLNEED, PR_SET_DUMPABLE,
@@ -53,7 +53,8 @@ impl HardenedBuffer {
     }
 
     fn lock(&self) -> Result<()> {
-        #[cfg(target_os = "linux")]
+        // miri has no mlock/madvise/prctl shims; OS hardening is a no-op there.
+        #[cfg(all(target_os = "linux", not(miri)))]
         {
             let r = unsafe { os::mlock(self.ptr as *const os::c_void, self.len) };
             if r != 0 {
@@ -65,7 +66,7 @@ impl HardenedBuffer {
                 );
             }
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(all(target_os = "linux", not(miri))))]
         {
             let _ = self.ptr;
         }
@@ -73,7 +74,7 @@ impl HardenedBuffer {
     }
 
     fn advise(&self) -> Result<()> {
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(miri)))]
         unsafe {
             // Keep resident; exclude from core dumps.
             os::madvise(self.ptr as *mut os::c_void, self.len, os::MADV_WILLNEED);
@@ -83,7 +84,7 @@ impl HardenedBuffer {
     }
 
     fn make_undumpable(&self) -> Result<()> {
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(miri)))]
         unsafe {
             // PR_SET_DUMPABLE=0: no ptrace / core dumps.
             os::prctl(os::PR_SET_DUMPABLE as _, 0, 0, 0, 0);
@@ -100,7 +101,7 @@ impl HardenedBuffer {
         s.zeroize();
         OsRng.fill_bytes(s);
         s.zeroize();
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(miri)))]
         unsafe {
             os::munlock(self.ptr as *const os::c_void, self.len);
         }
