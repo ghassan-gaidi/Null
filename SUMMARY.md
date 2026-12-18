@@ -343,7 +343,7 @@ rest is covered by tests/KATs/fuzz and stated as such.
 | No silent downgrade | `downgrade.rs` 10-case matrix | Tested |
 | Memory safety of `unsafe` (15 sites) | Rust + audit-scope review + miri | `HardenedBuffer` alloc/slice/dealloc paths run UB-free under miri (null-memory 5/5, 2026-12-17); libc FFI sites review-only (not miri-reachable) |
 | Constant-time message paths | dudect | Measured 2026-12-17 (x86_64): `initial_root_key` max t 4.01/1.56 (two runs), `Session::encrypt` 1.81 — below the >5 flag threshold; local-only, not CI-gated, not a proof |
-| Sanitizer fuzzing | cargo-fuzz + ASan/etc. ❨target❩ | Stable-channel corpus shipped instead |
+| Sanitizer fuzzing | cargo-fuzz + ASan/UBSan | LibFuzzer campaigns over the wire decoders, ~82.7M executions / 4 targets, 0 crashes (2026-12-18); bounded spot-checks, stable corpus remains the CI gate |
 
 ### Model↔code correspondence
 

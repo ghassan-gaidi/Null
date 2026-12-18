@@ -70,7 +70,7 @@ models are welcome and get the same process.
 - Physical coercion ("rubber-hose"): duress/decoy behavior is mitigation,
   not a proof against torture.
 - Known, documented limitations listed in `docs/security-posture.md` and
-  `README.md` (e.g., ratchet proofs in progress, no sanitizer fuzzing).
+  `README.md` (e.g., ratchet proofs in progress).
 
 ## Verification of fixes
 

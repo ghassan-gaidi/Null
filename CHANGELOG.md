@@ -8,6 +8,10 @@ All notable changes to Null are listed below. The format follows
 
 ### Added
 
+- Sanitizer fuzzing, scoped (2026-12-18): cargo-fuzz/libFuzzer harnesses
+  (`fuzz/`: frame, handshake, group, misc decoders) under ASan/UBSan ran
+  ~82.7M executions across 4 targets with no crashes. Bounded spot-check
+  campaigns; the stable `cargo xtask fuzz` corpus remains the CI gate.
 - Nightly verification harnesses (scoped, 2026-12-17): miri over
   `null-memory`'s `HardenedBuffer` paths (5/5 tests; libc FFI sites are not
   miri-reachable) and a dev-only dudect harness

@@ -355,8 +355,9 @@ re-encapsulation) · SLSA-style reproducible builds.
 - Miri covers the `HardenedBuffer` paths in `null-memory` (run 2026-12-17;
   libc FFI sites are not miri-reachable), and dudect measured the
   derivation/encrypt paths locally the same day (below the flag threshold,
-  not CI-gated — see `docs/security-posture.md`). cargo-fuzz with
-  sanitizers remains future work. A deterministic stable fuzz corpus (`cargo xtask fuzz`, wired
+  not CI-gated — see `docs/security-posture.md`). cargo-fuzz/ASan
+  campaigns over the decoders ran locally 2026-12-18 (~82.7M executions,
+  no crashes; bounded spot-checks, `fuzz/`). A deterministic stable fuzz corpus (`cargo xtask fuzz`, wired
   into CI) covers every wire decoder today, and the Tamarin handshake
   model (`model/handshake.spthy`, proven in CI) covers establishment;
   ratchet proofs are in progress with behavior covered by tests + KATs.

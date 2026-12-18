@@ -50,7 +50,9 @@ eliminated).
 - Constant-time status is a dudect measurement, not a proof: derivation/
   encrypt paths measured 2026-12-17, max t ≤ 4.01 (< 5 threshold),
   local-only and not CI-gated (see `docs/security-posture.md`).
-- No fuzzing with sanitizers (stable-only `xtask fuzz` corpus instead).
+- Sanitizer fuzzing is bounded spot-checks, not continuous: 4 libFuzzer
+  targets under ASan/UBSan (`fuzz/`), ~82.7M executions on 2026-12-18 with
+  no crashes; the stable `xtask fuzz` corpus remains the CI gate.
 - TreeKEM is MLS-shaped, not RFC 9420; no interop claim.
 - Rekey ciphertexts are unauthenticated: injection causes desync (DoS),
   never key leakage; the session fails loud (re-handshake demand).

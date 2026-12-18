@@ -11,9 +11,9 @@ Null is a **design-confident, formally verified at the establishment
 layer** messenger: the handshake is machine-proven (5/5 Tamarin lemmas,
 CI-enforced); the ratchet phase is modelled but not yet machine-proven
 (124 tests + KATs + fuzz in the meantime); the transport/endpoint story is
-engineered and tested but has *not* been hardened by a third-party audit,
-sanitizer fuzzing, or unbounded adversarial review (side-channel exposure
-has only a local dudect measurement, §2). Use of `--verified` + out-of-band `i=` pinning is the
+engineered and tested but has *not* been hardened by a third-party audit
+or unbounded adversarial review (side-channel exposure has only a local
+dudect measurement, §2; sanitizer fuzzing is bounded campaigns, §2). Use of `--verified` + out-of-band `i=` pinning is the
 only mode in which `mutual_agreement` is claimed. Everything below the
 first three rows of the table is a **limitation or a mitigation**, not a
 proof.
@@ -33,7 +33,7 @@ proof.
 | Reproducible builds | Tested (bit-identical) | `cargo xtask repro` |
 | Memory safety of `unsafe` (15 sites) | Reviewed in-repo; `HardenedBuffer` paths (null-memory) run under miri, 5/5 tests green, 2026-12-17 — libc FFI sites (mlock/evdev/signal) are not miri-reachable and stay review-only | `cargo +nightly miri test -p null-memory` (full suite needs `MIRIFLAGS=-Zmiri-disable-isolation` for the HSM-probe fs checks); `docs/audit-scope.md` |
 | Constant-time message paths | Measured with dudect (x86_64, 2026-12-17): `initial_root_key` max t = 4.01 / 1.56 over two runs, `Session::encrypt` max t = 1.81 — all below the >5 flag threshold. Local measurement, not CI-gated, not a proof | `crates/null-crypto/examples/dudect_derivation.rs` |
-| Sanitizer fuzzing | **Not run** (cargo-fuzz needs nightly) | stable corpus shipped instead |
+| Sanitizer fuzzing | Measured: cargo-fuzz + ASan/UBSan (libFuzzer) over frame/handshake/group/manifest/connection-string decoders — ~82.7M executions across 4 targets (2026-12-18), 0 crashes. Bounded spot-check campaigns, not continuous; group/misc targets ran without valid-structure seeds | `fuzz/` (harnesses + seeds); stable `cargo xtask fuzz` remains the CI gate |
 | Third-party audit | **Not performed** | open invitation; `docs/audit-scope.md` is the brief |
 
 ## 3. Key policies that bound the guarantees
@@ -113,8 +113,8 @@ proof.
 4. **dudect** — measured locally 2026-12-17 on derivation + encrypt paths
    (see §2); re-run per release. Not CI-gated (timing noise). ctgrind
    remains a possible deterministic follow-up.
-5. **Sanitizer fuzz** (cargo-fuzz + ASan/UBSan) once a nightly harness is
-   acceptable.
+5. **Sanitizer fuzz** — done as bounded campaigns (2026-12-18, §2);
+   continuous/long campaigns remain a possible follow-up.
 6. **Wycheproof-style** ML-KEM/ML-DSA cross-checks (`vectors/README.md`).
 7. **Release posture**: SBOM, sigstore/cosign attestation, onion update
    channel.

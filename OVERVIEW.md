@@ -209,7 +209,7 @@ measurement — strong evidence, not proof.
 |---|---|
 | Handshake secrecy, resistance to key-compromise impersonation (initiator), mutual authentication when a peer is pinned | **Proven** — Tamarin, 5/5 lemmas, enforced in CI (`model/handshake.spthy`). Unpinned (TOFU) mode is explicitly *not* claimed as proven. |
 | Ratchet secrecy / forward secrecy / post-compromise security after rekey | **In progress** — modelled line-for-line (`model/ratchet.spthy`, parse-checked in CI); behaviour covered today by 124 tests, known-answer vectors, and a fuzz corpus while the proofs are finished. |
-| Decoder robustness (garbage on the wire) | **Tested** — deterministic fuzz corpus over every wire decoder, in CI (`cargo xtask fuzz`). Sanitizer fuzzing (cargo-fuzz/ASan) not yet run. |
+| Decoder robustness (garbage on the wire) | **Tested** — deterministic fuzz corpus over every wire decoder, in CI (`cargo xtask fuzz`). Bounded libFuzzer/ASan campaigns also ran 2026-12-18 (~82.7M executions over 4 decoder targets, no crashes). |
 | Memory safety of the 15 `unsafe` sites | **Tested (scoped)** — the one real unsafe abstraction (`HardenedBuffer` in `null-memory`) ran clean under Miri, 5/5 tests, 2026-12-17. The remaining sites are thin libc FFI wrappers (mlock/evdev/signals) that Miri cannot execute; they stay review-only. |
 | Constant-time behaviour | **Measured (scoped)** — dudect on the derivation/encrypt paths, 2026-12-17: all runs below the flag threshold (max t ≤ 4.01). One machine, local-only, not CI-gated, **not a proof**. |
 | No silent downgrade of updates | **Tested** — 10-case attack matrix against the version floor. |
@@ -228,8 +228,9 @@ live state; hiding that Null is running.
 
 - The ratchet's formal proofs are unfinished (implementation is tested;
   see §9).
-- Nightly-only hardening harnesses are partial: sanitizer fuzzing not
-  run, Miri covers `null-memory` only, dudect is a local measurement.
+- Nightly-only hardening harnesses are partial: sanitizer fuzzing is
+  bounded campaigns rather than continuous, Miri covers `null-memory`
+  only, dudect is a local measurement.
 - HSM Tier-2 key *operations* need vendor stacks (tpm2-tss, ykman,
   Secure Enclave SDK) that are not linked; detection only.
 - Snowflake/WebTunnel/obfs4 need operator-installed sidecars and fail

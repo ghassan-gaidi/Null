@@ -87,7 +87,9 @@ randomized flows per execution.
 - **Ratchet phase formal proofs**: stated in `model/ratchet.spthy`,
   automated proving of the chain-update loop in progress. Today: tests +
   KATs + fuzz, per `model/README.md`.
-- **Sanitizer fuzzing** (cargo-fuzz) — nightly-only, roadmap. (Miri over
+- **Sanitizer fuzzing** ran as bounded libFuzzer/ASan campaigns
+  (2026-12-18, ~82.7M executions over 4 decoder targets, no crashes;
+  `fuzz/`) — spot-checks, not continuous. (Miri over
   `null-memory`'s `HardenedBuffer` and dudect over the derivation/encrypt
   paths ran 2026-12-17; exact scope in `docs/security-posture.md` §2.)
 - **Wycheproof-style cross-check** of ML-KEM/ML-DSA against a second
