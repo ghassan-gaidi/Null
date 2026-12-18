@@ -26,12 +26,20 @@ on:
 jobs:
   audit:
     runs-on: ubuntu-latest
+    # audit-check creates a check run (and issues on schedule); without
+    # these the step fails with "Resource not accessible by integration".
+    permissions:
+      contents: read
+      checks: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - name: cargo audit (RustSec advisory DB)
         uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          # Keep in sync with deny.toml / .cargo/audit.toml.
+          ignore: RUSTSEC-2026-0620
 
   deny:
     runs-on: ubuntu-latest
@@ -44,7 +52,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: embarkstudios/cargo-deny-action@v2
-        with:
-          command: check
-          arguments: --all-features ${{ matrix.checks }}
+      # Pinned install + the exact locally-verified invocation. The embark
+      # action assembled `cargo deny check --all-features <check>`, which
+      # deny 0.20 rejects ("unrecognized subcommand") — these jobs never
+      # actually ran until this change.
+      - name: install cargo-deny (pinned)
+        run: cargo install cargo-deny --version 0.20.2 --locked
+      - run: cargo deny check ${{ matrix.checks }}

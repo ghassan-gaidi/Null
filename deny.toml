@@ -16,6 +16,11 @@ yanked = "warn"
 unmaintained = "all"
 unsound = "all"
 
+# Reviewed exceptions (see also .cargo/audit.toml; keep the three in sync).
+[[advisories.ignore]]
+id = "RUSTSEC-2026-0620"
+reason = "curve25519-dalek AVX-512 backend only; Null never enables the avx512 backend (stable serial/simd builds, no --cfg curve25519_dalek_backend), DH is x-only multiplication (advisory: unaffected), direct dalek use is to_edwards/is_small_order validation. Revisit when ed25519-dalek/x25519-dalek move to dalek 5."
+
 [licenses]
 # Null itself is MIT OR Apache-2.0; allow common permissive OSI licenses
 # for the (audited, lockfile-pinned) dependency graph. Anything outside

@@ -1,0 +1,12 @@
+# cargo-audit ignore list. Keep in sync with deny.toml [[advisories.ignore]]
+# and the supply-chain workflow's audit-check `ignore` input.
+[advisories]
+ignore = [
+    # RUSTSEC-2026-0620 (curve25519-dalek AVX-512 backend scalar-mul bug):
+    # Null never enables the avx512 backend (stable serial/simd builds; no
+    # --cfg curve25519_dalek_backend="avx512"), its DH is x-only
+    # multiplication (advisory: unaffected), and its direct dalek use is
+    # to_edwards/is_small_order validation only. Revisit when
+    # ed25519-dalek/x25519-dalek move to curve25519-dalek 5.
+    "RUSTSEC-2026-0620",
+]
