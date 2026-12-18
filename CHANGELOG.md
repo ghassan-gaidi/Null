@@ -15,8 +15,10 @@ All notable changes to Null are listed below. The format follows
   RAM through the same path as check/apply, writes nothing unless
   `--to` installs via temp-file + atomic rename. Stub-SOCKS/stub-HTTP
   tests cover happy path, chunked encoding, tampered binary, downgrade,
-  404, and oversized manifest. See `docs/updates.md` §6 and
-  `docs/operations.md` §10.
+  404, and oversized manifest. Live-verified against a real Tor hidden
+  service 2026-12-18, which surfaced and fixed a too-short SOCKS CONNECT
+  timeout (first onion connects exceed the old 10 s read timeout; now
+  120 s). See `docs/updates.md` §6 and `docs/operations.md` §10.
 - Formal-verification spike (2026-12-18, no claim change): timeboxed
   attempt at the ratchet Tamarin proofs. Default/`--bound`/`--auto-sources`
   heuristics and static-chain/minimal model variants all timeout, even on

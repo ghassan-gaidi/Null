@@ -186,8 +186,11 @@ null update fetch --url http://<host>.onion/v2 --to /path/to/null-new \
 Requirements: local Tor SOCKS5 on `127.0.0.1:9050`. The fetch is
 `.onion`-only and http-only fail-closed, follows no redirects, caps the
 manifest at 1 MiB and the binary at 256 MiB, and verifies in RAM before
-writing anything. Manual live check (not run in CI — no Tor daemon
-there): point the commands above at a real hidden service and confirm
-`OK adoptable update verified` (and, for a tampered staging copy,
-a rejection). The stub-SOCKS/stub-HTTP unit tests in
-`crates/null-cli/src/update.rs` cover the fetch/verify logic itself.
+writing anything. Live check performed 2026-12-18 (Tor 0.4.9.11 against
+a local hidden service; manual, not part of CI): verify-only fetch
+printed `OK adoptable update verified`, `--to` install was
+byte-identical to the served binary, and a wrong release key was
+rejected at signature verification. First onion connects can take tens
+of seconds (descriptor fetch + intro circuit) — the SOCKS CONNECT
+timeout is 120 s for this reason. The stub-SOCKS/stub-HTTP unit tests
+in `crates/null-cli/src/update.rs` cover the fetch/verify logic itself.
