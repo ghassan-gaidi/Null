@@ -151,3 +151,43 @@ reboot — a deliberate trade for zero on-disk residue.
 - Signed manifest produced with the offline ceremony (`docs/release.md`).
 - New `null://` strings shared out-of-band for every identity/pair you
   deploy.
+- Onion distribution (if used): `manifest.json` + `null` staged on the
+  .onion service, then a manual `null update fetch` smoke from a real
+  Tor client (below) before announcing.
+
+## 10. Update distribution over Tor (.onion)
+
+Hosting (operator):
+
+1. Run the offline signing ceremony (`docs/release.md`) to produce the
+   signed manifest (`null update apply`'s `--manifest` input) and the
+   release binary.
+2. Serve them from a static Tor hidden service as exactly
+   `manifest.json` and `null` under one base path (e.g. `/v2/`):
+   `.../v2/manifest.json`, `.../v2/null`. Plain static file serving is
+   enough — authenticity comes from the hybrid signatures, not the
+   server.
+3. Share the `.onion` base URL and the release verification keys
+   out-of-band (never first-learned from the service itself).
+
+Consuming:
+
+```bash
+# Verify-only (zero writes): prints OFFER … when adoptable.
+null update fetch --url http://<host>.onion/v2 \
+  --release-vk "$NULL_RELEASE_VK" --release-vk-slh "$NULL_RELEASE_VK_SLH" \
+  --current-version <shipment>
+# Verify + install to an explicit path (temp-file + atomic rename):
+null update fetch --url http://<host>.onion/v2 --to /path/to/null-new \
+  --release-vk "$NULL_RELEASE_VK" --release-vk-slh "$NULL_RELEASE_VK_SLH" \
+  --current-version <shipment>
+```
+
+Requirements: local Tor SOCKS5 on `127.0.0.1:9050`. The fetch is
+`.onion`-only and http-only fail-closed, follows no redirects, caps the
+manifest at 1 MiB and the binary at 256 MiB, and verifies in RAM before
+writing anything. Manual live check (not run in CI — no Tor daemon
+there): point the commands above at a real hidden service and confirm
+`OK adoptable update verified` (and, for a tampered staging copy,
+a rejection). The stub-SOCKS/stub-HTTP unit tests in
+`crates/null-cli/src/update.rs` cover the fetch/verify logic itself.

@@ -173,8 +173,9 @@ text when their sidecar is absent — no silent stubs for real peers.
 Releases are signed with **both** Ed25519 and SLH-DSA (both must verify;
 either one alone is rejected), carry the binary hash and `Cargo.lock`
 hash, and must be strictly newer than a floor version (downgrade
-rejection). Distribution is signature-checked peer gossip today; an
-`.onion` fetch channel is roadmap, not shipped. Builds are reproducible
+rejection). Distribution is signature-checked peer gossip and/or
+`null update fetch` from a static Tor `.onion` service, verified in RAM
+before anything is written. Builds are reproducible
 (`cargo xtask repro` builds twice in isolation and compares hashes —
 verified bit-identical), an SBOM is emitted by `cargo xtask sbom`, and
 sigstore/cosign attestation is an operator step at release time
@@ -208,7 +209,7 @@ measurement — strong evidence, not proof.
 | Claim | Status |
 |---|---|
 | Handshake secrecy, resistance to key-compromise impersonation (initiator), mutual authentication when a peer is pinned | **Proven** — Tamarin, 5/5 lemmas, enforced in CI (`model/handshake.spthy`). Unpinned (TOFU) mode is explicitly *not* claimed as proven. |
-| Ratchet secrecy / forward secrecy / post-compromise security after rekey | **In progress** — modelled line-for-line (`model/ratchet.spthy`, parse-checked in CI); behaviour covered today by 124 tests, known-answer vectors, and a fuzz corpus while the proofs are finished (a timeboxed 2026-12-18 spike still could not close even a single-pair exists-trace — see `model/README.md`). |
+| Ratchet secrecy / forward secrecy / post-compromise security after rekey | **In progress** — modelled line-for-line (`model/ratchet.spthy`, parse-checked in CI); behaviour covered today by 131 tests, known-answer vectors, and a fuzz corpus while the proofs are finished (a timeboxed 2026-12-18 spike still could not close even a single-pair exists-trace — see `model/README.md`). |
 | Decoder robustness (garbage on the wire) | **Tested** — deterministic fuzz corpus over every wire decoder, in CI (`cargo xtask fuzz`). Bounded libFuzzer/ASan campaigns also ran 2026-12-18 (~82.7M executions over 4 decoder targets, no crashes). |
 | Memory safety of the 15 `unsafe` sites | **Tested (scoped)** — the one real unsafe abstraction (`HardenedBuffer` in `null-memory`) ran clean under Miri, 5/5 tests, 2026-12-17. The remaining sites are thin libc FFI wrappers (mlock/evdev/signals) that Miri cannot execute; they stay review-only. |
 | Constant-time behaviour | **Measured (scoped)** — dudect on the derivation/encrypt paths, 2026-12-17: all runs below the flag threshold (max t ≤ 4.01). One machine, local-only, not CI-gated, **not a proof**. |
@@ -235,8 +236,6 @@ live state; hiding that Null is running.
   Secure Enclave SDK) that are not linked; detection only.
 - Snowflake/WebTunnel/obfs4 need operator-installed sidecars and fail
   closed without them.
-- The update channel has no shipped `.onion` fetch path yet; gossip
-  distribution only.
 - Linux-first. macOS/Windows memory-hardening backends are scaffolded,
   not finished.
 

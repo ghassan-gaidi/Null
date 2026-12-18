@@ -3,7 +3,9 @@
 > Status: CLI live — `null update check` verifies an operator-fetched
 > manifest+binary pair (zero writes); `null update apply --to PATH`
 > installs the verified binary via temp-file + atomic rename (explicit
-> opt-in). Onion-fetch distribution remains a documented follow-up (§5).
+> opt-in). `null update fetch` downloads manifest+binary from a Tor
+> `.onion` service and verifies in RAM (zero writes unless `--to`
+> installs) — §6.
 
 How release updates are signed, verified, distributed, and defended
 against downgrade. Implementation: `crates/null-update` (312 lines).
@@ -67,12 +69,20 @@ never from the transport that delivered them.**
 
 ## 6. Distribution channels
 
-- **Shipped**: verified gossip, offline signing, downgrade defense.
-- **❨target❩**: primary distribution over a static `.onion` service with
-  the release key(s) pinned out-of-band, per the design spec. The verify
-  path exists (a manifest signed by the release keys is accepted anywhere);
-  the onion *fetch* path is an integration point, not shipped code — there
-  is no HTTP/DNS-fetch code in the tree today.
+- **Shipped**: verified gossip, offline signing, downgrade defense, and
+  onion fetch. `null update fetch --url http://<host>.onion[/base]`
+  (else `$NULL_UPDATE_URL`) GETs `{base}/manifest.json` and `{base}/null`
+  over the local Tor SOCKS5 stream (`127.0.0.1:9050`): `.onion`-only and
+  http-only fail-closed (Tor encrypts to the service; no clearnet, no
+  TLS stack, no redirects), manifest ≤ 1 MiB and binary ≤ 256 MiB caps,
+  connect/read deadlines. Bytes verify in RAM through the same
+  floor → hybrid-signature → SHA3 path as file check/apply; nothing is
+  written unless `--to PATH` installs via temp-file + atomic rename.
+  Trust comes from signatures, never the transport — a hostile or
+  compromised onion endpoint can only serve offers that fail verify.
+  Release keys are pinned out-of-band via `--release-vk` /
+  `--release-vk-slh` (else `$NULL_RELEASE_VK` / `$NULL_RELEASE_VK_SLH`),
+  exactly as for check/apply.
 
 ## 7. Release-key management (operational)
 

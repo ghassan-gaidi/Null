@@ -17,7 +17,7 @@ presence probing, and a formally verified establishment layer.
 
 Proof status, stated plainly, in one paragraph:
 
-- **Engineered & tested**: 124 tests green, `clippy -D warnings` clean,
+- **Engineered & tested**: 131 tests green, `clippy -D warnings` clean,
   committed known-answer vectors, a stable-channel deterministic fuzz
   corpus over every wire decoder, live two-process chats (deniable,
   verified, TUI) exercised over real sockets, and bit-identical reproducible
@@ -313,8 +313,9 @@ then panic-wipe and exit 0.
 - **Distribution**: signature-checked P2P gossip (payload =
   `manifest ‖ 0x00 ‖ binary`, newest-verified wins regardless of who
   delivered it); manifests ≤ 1 MiB at parse.
-  ❨target: primary distribution over a static `.onion` service — verify
-  path exists, the fetch path is an integration point, not shipped❩.
+  `null update fetch` also downloads manifest+binary from a static
+  `.onion` service over Tor and verifies them in RAM through the same
+  path (`.onion`-only, capped, zero writes unless `--to` installs).
 - **Reproducible builds**: `cargo xtask repro` builds `--bin null` twice
   (isolated target dirs, `SOURCE_DATE_EPOCH=0`, `TZ=UTC`, `LC_ALL=C`) and
   compares SHA256 — verified bit-identical.
@@ -336,7 +337,7 @@ rest is covered by tests/KATs/fuzz and stated as such.
 | Initiator KCI resistance | Tamarin `kci_initiator` | **Proven** (handshake) |
 | Verified-PINNED mutual agreement | Tamarin `mutual_agreement` | **Proven** (handshake; TOFU excluded by design) |
 | Honest deniable + verified runs complete | `hs_executable`, `verified_executable` | **Proven** (exists-trace sanity) |
-| Ratchet message secrecy / FS / PQ-PCS after rekey | Tamarin (`model/ratchet.spthy`) | **In progress** — modelled line-for-line; proofs diverge (2026-12-18 spike: default/`--bound`/`--auto-sources` and static-chain/minimal variants all timeout, even single-pair exists-trace — blocker is Recv/DH unification inside the hashed key term, see `model/README.md`); covered today by 124 tests, KAT vectors, fuzz |
+| Ratchet message secrecy / FS / PQ-PCS after rekey | Tamarin (`model/ratchet.spthy`) | **In progress** — modelled line-for-line; proofs diverge (2026-12-18 spike: default/`--bound`/`--auto-sources` and static-chain/minimal variants all timeout, even single-pair exists-trace — blocker is Recv/DH unification inside the hashed key term, see `model/README.md`); covered today by 131 tests, KAT vectors, fuzz |
 | Deniability | `docs/deniability.md` + frame tripwire test | Classical argument documented; observational-equivalence proof **not claimed** |
 | Deniable-responder KCI | — | **False by construction** (anyone can encapsulate to B); deliberately no lemma |
 | TreeKEM PCS / fork / gap / replay | Tests | Chaos-tested, not machine-proved |
@@ -394,7 +395,7 @@ In-chat: `/quit` (goodbye + drain + wipe) · `/lock` · `/unlock` ·
 | Formal verification | ✅ Handshake, 5/5 lemmas | Ratchet proofs | Rare/partial |
 | HSM key isolation | ✅ Tier-1 RAM + Tier-2 probe | Native TPM/SE/YubiKey ops | ✅ (mobile OS tiers) |
 | Reproducible builds | ✅ Verified bit-identical | Sigstore + SBOM | ❌ |
-| Hybrid-signed updates | ✅ Ed25519 + SLH-DSA, gossip | Onion fetch channel | ❌ |
+| Hybrid-signed updates | ✅ Ed25519 + SLH-DSA, gossip, .onion fetch | — | ❌ |
 | Terminal-native, zero GUI | ✅ Ratatui + line REPL | — | ❌ |
 | Deniable by default | ✅ (classical argument) | PQ-deniability models | ❌ |
 | Duress/decoy/USBGuard | ✅ | — | ❌ |

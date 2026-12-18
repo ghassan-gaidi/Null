@@ -8,6 +8,15 @@ All notable changes to Null are listed below. The format follows
 
 ### Added
 
+- Onion update fetch (2026-12-18): `null update fetch --url
+  http://<host>.onion[/base]` downloads `manifest.json` + `null` over
+  the local Tor SOCKS5 stream (`.onion`-only, http-only, no redirects,
+  1 MiB / 256 MiB caps), verifies floor → Ed25519 + SLH-DSA → SHA3 in
+  RAM through the same path as check/apply, writes nothing unless
+  `--to` installs via temp-file + atomic rename. Stub-SOCKS/stub-HTTP
+  tests cover happy path, chunked encoding, tampered binary, downgrade,
+  404, and oversized manifest. See `docs/updates.md` §6 and
+  `docs/operations.md` §10.
 - Formal-verification spike (2026-12-18, no claim change): timeboxed
   attempt at the ratchet Tamarin proofs. Default/`--bound`/`--auto-sources`
   heuristics and static-chain/minimal model variants all timeout, even on

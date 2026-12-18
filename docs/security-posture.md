@@ -10,7 +10,7 @@ by a gate or explicitly a limitation.
 Null is a **design-confident, formally verified at the establishment
 layer** messenger: the handshake is machine-proven (5/5 Tamarin lemmas,
 CI-enforced); the ratchet phase is modelled but not yet machine-proven
-(124 tests + KATs + fuzz in the meantime); the transport/endpoint story is
+(131 tests + KATs + fuzz in the meantime); the transport/endpoint story is
 engineered and tested but has *not* been hardened by a third-party audit
 or unbounded adversarial review (side-channel exposure has only a local
 dudect measurement, §2; sanitizer fuzzing is bounded campaigns, §2). Use of `--verified` + out-of-band `i=` pinning is the
@@ -116,8 +116,9 @@ proof.
 5. **Sanitizer fuzz** — done as bounded campaigns (2026-12-18, §2);
    continuous/long campaigns remain a possible follow-up.
 6. **Wycheproof-style** ML-KEM/ML-DSA cross-checks (`vectors/README.md`).
-7. **Release posture**: SBOM, sigstore/cosign attestation, onion update
-   channel.
+7. **Release posture**: SBOM shipped; sigstore/cosign attestation is a
+   manual operator step (`docs/release.md`); onion update fetch shipped
+   (`null update fetch`, `.onion`-only over Tor, verify-in-RAM).
 
 Status changes to any row above must be reflected here, in `SUMMARY.md`,
 `README.md`, and `model/README.md` at the same time.
