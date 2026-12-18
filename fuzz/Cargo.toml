@@ -1,0 +1,50 @@
+[package]
+name = "null-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+null-core = { path = "../crates/null-core" }
+null-crypto = { path = "../crates/null-crypto" }
+null-frame = { path = "../crates/null-frame" }
+null-group = { path = "../crates/null-group" }
+null-session = { path = "../crates/null-session" }
+null-update = { path = "../crates/null-update" }
+
+# Sanitizer-only targets: excluded from workspace builds (stable CI never
+# builds this package). Run with:
+#   cargo fuzz run <target> -- -max_total_time=<secs>
+[workspace]
+
+[[bin]]
+name = "frame"
+path = "fuzz_targets/frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "handshake"
+path = "fuzz_targets/handshake.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "group"
+path = "fuzz_targets/group.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "misc"
+path = "fuzz_targets/misc.rs"
+test = false
+doc = false
+bench = false

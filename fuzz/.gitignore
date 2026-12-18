@@ -1,0 +1,12 @@
+# libFuzzer working state: keep only the hand-extracted seed inputs
+# (from vectors/*.json); generated corpus entries are reproducible by
+# re-running the campaigns.
+corpus/*
+!corpus/frame/
+!corpus/handshake/
+corpus/frame/*
+!corpus/frame/seed-*
+corpus/handshake/*
+!corpus/handshake/seed-*
+artifacts/
+target/
