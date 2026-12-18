@@ -8,6 +8,12 @@ All notable changes to Null are listed below. The format follows
 
 ### Added
 
+- Formal-verification spike (2026-12-18, no claim change): timeboxed
+  attempt at the ratchet Tamarin proofs. Default/`--bound`/`--auto-sources`
+  heuristics and static-chain/minimal model variants all timeout, even on
+  a single-pair exists-trace; the blocker (Recv/DH unification inside the
+  hashed message-key term) and next directions are documented in
+  `model/README.md`. Handshake proofs (5/5) unaffected.
 - Sanitizer fuzzing, scoped (2026-12-18): cargo-fuzz/libFuzzer harnesses
   (`fuzz/`: frame, handshake, group, misc decoders) under ASan/UBSan ran
   ~82.7M executions across 4 targets with no crashes. Bounded spot-check

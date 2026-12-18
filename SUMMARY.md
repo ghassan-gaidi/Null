@@ -336,7 +336,7 @@ rest is covered by tests/KATs/fuzz and stated as such.
 | Initiator KCI resistance | Tamarin `kci_initiator` | **Proven** (handshake) |
 | Verified-PINNED mutual agreement | Tamarin `mutual_agreement` | **Proven** (handshake; TOFU excluded by design) |
 | Honest deniable + verified runs complete | `hs_executable`, `verified_executable` | **Proven** (exists-trace sanity) |
-| Ratchet message secrecy / FS / PQ-PCS after rekey | Tamarin (`model/ratchet.spthy`) | **In progress** — modelled line-for-line, chain-update proofs diverge under default heuristics; covered today by 124 tests, KAT vectors, fuzz |
+| Ratchet message secrecy / FS / PQ-PCS after rekey | Tamarin (`model/ratchet.spthy`) | **In progress** — modelled line-for-line; proofs diverge (2026-12-18 spike: default/`--bound`/`--auto-sources` and static-chain/minimal variants all timeout, even single-pair exists-trace — blocker is Recv/DH unification inside the hashed key term, see `model/README.md`); covered today by 124 tests, KAT vectors, fuzz |
 | Deniability | `docs/deniability.md` + frame tripwire test | Classical argument documented; observational-equivalence proof **not claimed** |
 | Deniable-responder KCI | — | **False by construction** (anyone can encapsulate to B); deliberately no lemma |
 | TreeKEM PCS / fork / gap / replay | Tests | Chaos-tested, not machine-proved |

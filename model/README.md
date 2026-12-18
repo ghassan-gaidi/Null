@@ -31,11 +31,21 @@ Per-message ECDH ratchet (rotate-before-send) + symmetric chain +
 periodic Kyber re-encapsulation, with session/long-term compromise.
 Intended lemmas (`executable`, `rekey_executable`,
 `msg_secrecy_no_compromise`, `forward_secrecy`, `pcs_after_rekey`) are
-stated in the file but automated proving of the chain-update loop
-diverges under default heuristics — honest even-exists traces time out
-while the static-chain variant proves in seconds. Until an
-oracle/sources-annotated proof lands, ratchet behavior is covered by
-`cargo test`, `vectors/` KATs, and `cargo xtask fuzz`.
+stated in the file but automated proving diverges. A timeboxed spike
+(2026-12-18, pinned prover) timed out (120–300 s each) on
+`--prove=executable` under the default/`s` heuristic, `--bound=12`, and
+`--auto-sources`. Removing only the chain advance (static-chain
+variant) did not fix it, and even a minimal Setup+Send+Recv-only model
+with a single-pair exists-trace lemma timed out — so the blocker is
+the Recv/DH unification search (the DH equality must be solved inside
+the hashed message-key term), not chain-loop depth or
+Reveal/Rekey branching alone. (An earlier shorthand that a
+static-chain variant "proves in seconds" did not reproduce for the
+`executable` lemma as stated.) Next directions: an `.oracle` heuristic
+file (`--oraclename`), abstracting the message-key term with an
+explicit fidelity note, or an interactive proof script. Until a proof
+lands, ratchet behavior is covered by `cargo test`, `vectors/` KATs,
+and `cargo xtask fuzz`.
 
 ## Run it
 
