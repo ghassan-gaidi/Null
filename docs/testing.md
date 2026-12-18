@@ -92,6 +92,9 @@ randomized flows per execution.
   `fuzz/`) — spot-checks, not continuous. (Miri over
   `null-memory`'s `HardenedBuffer` and dudect over the derivation/encrypt
   paths ran 2026-12-17; exact scope in `docs/security-posture.md` §2.)
+  Miri and a 60s/target fuzz smoke now also run weekly via
+  `.github/workflows/nightly.yml` (scheduled failures are triage signals,
+  not merge blockers); dudect stays local-only by design.
 - **Wycheproof-style cross-check** of ML-KEM/ML-DSA against a second
   implementation (future work, noted in `vectors/README.md`).
 - **Tor/I2P/Nym interop tests against real daemons** — CI has no daemons;
