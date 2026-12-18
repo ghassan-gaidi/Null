@@ -82,7 +82,7 @@ enum Cmd {
     Group(GroupArgs),
     /// Device roster (enroll/revoke/list, fan-out set, member ids).
     Devices(DevicesArgs),
-    /// Release update check/apply.
+    /// Release update check/apply/fetch.
     Update(UpdateArgs),
 }
 
@@ -257,6 +257,22 @@ enum UpdateCmd {
         /// Install path (parent must exist; never implied).
         #[arg(long)]
         to: String,
+    },
+    /// Fetch manifest+binary from a Tor .onion service, verify them
+    /// (zero writes unless --to installs via temp-file + atomic rename).
+    Fetch {
+        /// Base http://…onion/ URL; else $NULL_UPDATE_URL.
+        #[arg(long)]
+        url: Option<String>,
+        #[arg(long)]
+        release_vk: Option<String>,
+        #[arg(long)]
+        release_vk_slh: Option<String>,
+        #[arg(long)]
+        current_version: Option<String>,
+        /// Install path (parent must exist; never implied).
+        #[arg(long)]
+        to: Option<String>,
     },
 }
 
