@@ -334,7 +334,9 @@ async fn fetch_path(
     socks_port: u16,
 ) -> Result<Vec<u8>> {
     let conn = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
+        // Onion circuit establishment on first contact takes tens of
+        // seconds (descriptor fetch + intro); 60s was too tight live.
+        std::time::Duration::from_secs(180),
         transport.dial_live_ep(&target.host, target.port),
     )
     .await

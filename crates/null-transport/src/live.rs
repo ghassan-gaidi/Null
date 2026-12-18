@@ -10,10 +10,22 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
+/// SOCKS CONNECT replies can legitimately take tens of seconds for
+/// .onion targets (descriptor fetch + intro circuit on first contact;
+/// measured ~30 s against a local Tor daemon, 2026-12-18).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 
 async fn read_exact_n(stream: &mut tokio::net::TcpStream, n: usize) -> Result<Vec<u8>> {
+    read_exact_timeout(stream, n, IO_TIMEOUT).await
+}
+
+async fn read_exact_timeout(
+    stream: &mut tokio::net::TcpStream,
+    n: usize,
+    timeout: Duration,
+) -> Result<Vec<u8>> {
     let mut buf = vec![0u8; n];
-    tokio::time::timeout(IO_TIMEOUT, stream.read_exact(&mut buf))
+    tokio::time::timeout(timeout, stream.read_exact(&mut buf))
         .await
         .map_err(|_| NullError::Transport("read timeout".into()))?
         .map_err(|e| NullError::Transport(format!("read: {e}")))?;
@@ -68,7 +80,7 @@ pub async fn socks5_connect(
     s.write_all(&req)
         .await
         .map_err(|e| NullError::Transport(format!("socks request: {e}")))?;
-    let hdr = read_exact_n(&mut s, 4).await?;
+    let hdr = read_exact_timeout(&mut s, 4, CONNECT_TIMEOUT).await?;
     if hdr[0] != 0x05 || hdr[1] != 0x00 {
         return Err(NullError::Transport(format!(
             "socks connect failed (rep={:#04x})",
@@ -78,14 +90,14 @@ pub async fn socks5_connect(
     // Consume BND.ADDR + BND.PORT per ATYP.
     match hdr[3] {
         0x01 => {
-            read_exact_n(&mut s, 6).await?;
+            read_exact_timeout(&mut s, 6, CONNECT_TIMEOUT).await?;
         }
         0x03 => {
-            let n = read_exact_n(&mut s, 1).await?[0] as usize;
-            read_exact_n(&mut s, n + 2).await?;
+            let n = read_exact_timeout(&mut s, 1, CONNECT_TIMEOUT).await?[0] as usize;
+            read_exact_timeout(&mut s, n + 2, CONNECT_TIMEOUT).await?;
         }
         0x04 => {
-            read_exact_n(&mut s, 18).await?;
+            read_exact_timeout(&mut s, 18, CONNECT_TIMEOUT).await?;
         }
         _ => return Err(NullError::Transport("bad socks atyp".into())),
     }
