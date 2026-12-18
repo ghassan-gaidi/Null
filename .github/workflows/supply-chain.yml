@@ -26,20 +26,17 @@ on:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    # audit-check creates a check run (and issues on schedule); without
-    # these the step fails with "Resource not accessible by integration".
-    permissions:
-      contents: read
-      checks: write
-      issues: write
     steps:
       - uses: actions/checkout@v4
-      - name: cargo audit (RustSec advisory DB)
-        uses: rustsec/audit-check@v2
+      # rustsec/audit-check is end-of-life upstream; cargo-audit-install
+      # is the recommended replacement. Advisory ignores live in
+      # .cargo/audit.toml (single source; keep deny.toml in sync).
+      - name: install cargo-audit (pinned, RustSec)
+        uses: rustsec/actions/cargo-audit-install@main
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          # Keep in sync with deny.toml / .cargo/audit.toml.
-          ignore: RUSTSEC-2026-0620
+          version: "0.22.2"
+      - name: cargo audit (RustSec advisory DB)
+        run: cargo audit
 
   deny:
     runs-on: ubuntu-latest

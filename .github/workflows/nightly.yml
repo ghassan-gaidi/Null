@@ -1,0 +1,53 @@
+name: nightly
+
+# Weekly/bounded nightly harnesses that are too slow or toolchain-bound
+# for the stable PR gate: miri over null-memory and libFuzzer/ASan smoke
+# campaigns over the wire decoders. Dudect is deliberately NOT here
+# (timing measurement; local-only by design — see
+# crates/null-crypto/examples/dudect_derivation.rs).
+#
+# Failures here do not block merges (separate workflow, not a required
+# check); a weekly red is the signal to triage.
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  miri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      # Full null-memory suite needs isolation off for the HSM-probe fs
+      # checks (/etc/machine-id, /dev path exists); the HardenedBuffer
+      # tests themselves pass under default isolation too.
+      - run: MIRIFLAGS=-Zmiri-disable-isolation cargo miri test -p null-memory
+
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: nightly
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+      - run: cargo install cargo-fuzz --version 0.13.2 --locked
+      # Bounded smoke campaigns seeded from the committed corpus seeds
+      # (fuzz/corpus/*/seed-*); generated corpus entries are ephemeral.
+      - name: fuzz smoke (60s per target)
+        run: |
+          for t in frame handshake group misc; do
+            echo "=== target: $t ==="
+            cargo fuzz run "$t" -- -max_total_time=60
+          done
