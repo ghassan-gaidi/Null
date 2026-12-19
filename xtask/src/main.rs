@@ -383,6 +383,46 @@ fn kat(check: bool) -> Result<()> {
         }))?,
     ));
 
+    // Cross-implementation artifacts from vectors/crosscheck.py (Python
+    // cryptography): decapsulate/verify them unmodified. Skipped when
+    // the file is absent so `kat` stays usable without the venv.
+    if let Ok(text) = std::fs::read_to_string("vectors/crosscheck.json") {
+        let v: serde_json::Value =
+            serde_json::from_str(&text).context("parse vectors/crosscheck.json")?;
+        let get_hex = |p: &[&str]| -> Result<Vec<u8>> {
+            let mut cur = &v;
+            for k in p {
+                cur = &cur[*k];
+            }
+            let s = cur
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("crosscheck field {p:?} not a string"))?;
+            hex::decode(s).map_err(|e| anyhow::anyhow!("crosscheck hex {p:?}: {e}"))
+        };
+        let ct = get_hex(&["mlkem", "ct_hex"])?;
+        let shared = get_hex(&["mlkem", "shared_hex"])?;
+        let got = kkp
+            .decapsulate(&ct)
+            .map_err(|e| anyhow::anyhow!("crosscheck decap: {e:?}"))?;
+        assert_eq!(got, shared, "crosscheck ML-KEM shared mismatch");
+        // Tampered ct: FIPS implicit rejection must derive identical
+        // pseudorandom shared secret in both implementations.
+        let tct = get_hex(&["mlkem", "tampered_ct_hex"])?;
+        let tshared = get_hex(&["mlkem", "tampered_shared_hex"])?;
+        let tgot = kkp
+            .decapsulate(&tct)
+            .map_err(|e| anyhow::anyhow!("crosscheck tampered decap: {e:?}"))?;
+        assert_eq!(
+            tgot, tshared,
+            "crosscheck ML-KEM tampered-shared mismatch (implicit rejection)"
+        );
+        let sig = get_hex(&["mldsa", "sig_hex"])?;
+        let msg = get_hex(&["mldsa", "msg_hex"])?;
+        IdentityKey::verify(&id.verifying_bytes(), &msg, &sig)
+            .map_err(|e| anyhow::anyhow!("crosscheck ML-DSA verify: {e:?}"))?;
+        eprintln!("CROSSCHECK-OK python ML-KEM ct (incl. tampered) + ML-DSA sig verified in Rust");
+    }
+
     std::fs::create_dir_all(&dir).ok();
     for (path, content) in &files {
         if check {
