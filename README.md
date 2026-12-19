@@ -167,7 +167,10 @@ failover. Live paths speak real protocols; absent daemons produce actionable
 errors, never fake connectivity:
 
 - **Tor**: SOCKS5 dialing (`.onion` resolved remotely — no local DNS leak)
-  plus control-port ephemeral onion provisioning (`ADD_ONION`).
+  plus control-port ephemeral onion provisioning (`ADD_ONION`;
+  experimental — cross-instance reachability unresolved as of
+  2026-12-19, see `docs/operations.md` §2; static hidden services are
+  the verified path).
 - **I2P**: SAMv3 sessions + stream connects.
 - **Nym**: SOCKS5 through the local nym-client gateway.
 - **Snowflake / WebTunnel / obfs4**: managed sidecar binaries with torrc
@@ -247,9 +250,10 @@ NULL_DIRECT_ADDR=127.0.0.1:18080 ./target/debug/null --peer 'null://…'
 ./target/debug/null --listen 18080 --tui
 ```
 
-Over real Tor, front the listener's port with an onion service
-(`--control-port 9051` provisions one automatically) and dial with
-`NULL_LIVE_TRANSPORT=1`.
+Over real Tor, front the listener's port with a static onion service
+(torrc `HiddenServiceDir` — the verified setup; `--control-port`
+ephemeral provisioning is experimental, see `docs/operations.md` §2)
+and dial with `NULL_LIVE_TRANSPORT=1`.
 
 **In-chat commands**: `/quit` (goodbye + drain + wipe) · `/lock` · `/unlock` ·
 `/copy` (copies last peer message, clears clipboard in 5s). TUI adds

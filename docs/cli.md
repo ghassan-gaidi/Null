@@ -33,7 +33,10 @@ doc keeps it honest.
 - **onion host**: provisioned ephemeral onion from `--control-port` (Tor
   `ADD_ONION`, then the 56-char host), or the literal `listener` when no
   control port is given (a local-test host that dials `NULL_DIRECT_ADDR`;
-  never valid on the real network).
+  never valid on the real network). Ephemeral provisioning is
+  experimental (cross-instance reachability unresolved 2026-12-19);
+  for real peers, front `--listen` with a static hidden service
+  and swap this host for the static onion name (`docs/operations.md` §2).
 - **`k=`**: base64 of the listener's long-term ML-KEM-1024 ek.
 - **`i=`**: the listener's ML-DSA-65 fingerprint *when running
   `--verified`* (absent otherwise — and the initiator should refuse to

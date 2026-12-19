@@ -117,5 +117,8 @@ Live Tor: front the listener port with an onion service (`--control-port
   /tmp/tamarin/tamarin-prover --prove model/handshake.spthy`.
 - Proving one lemma: `--prove=mutual_agreement model/handshake.spthy`.
 - Bisecting a divergent ratchet proof: `--heuristic=O`, `--derive`, and
-  the oracle/sources flags documented in `model/ratchet.spthy`'s header;
-  the static/shared-chain variants prove in seconds, so start from them.
+  the oracle/sources flags documented in `model/ratchet.spthy`'s header.
+  Note a 2026-12-18 spike found even static-chain and minimal
+  single-pair variants time out (blocker: Recv/DH unification inside
+  the hashed key term) — start from the spike notes in
+  `model/README.md` instead of the variants.

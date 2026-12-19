@@ -196,7 +196,9 @@ pinning, agreement is TOFU and is *not* claimed as a proof.
 
 Null dials **local daemons/sidecars** (never embedded Tor): SOCKS5 for
 Tor (port 9050) and Nym (1080), SAMv3 for I2P (7656); Tor control (9051)
-drives ephemeral onion provisioning (`ADD_ONION`). Snowflake, WebTunnel,
+drives ephemeral onion provisioning (`ADD_ONION`; experimental —
+cross-instance reachability unresolved 2026-12-19, static hidden
+services verified, `docs/operations.md` §2). Snowflake, WebTunnel,
 and obfs4 need operator-installed pluggable-transport sidecars (torrc
 bridge guidance included); they fail closed, with remediation text, when
 absent. Without `NULL_LIVE_TRANSPORT=1` dials validate the daemon port
@@ -318,10 +320,11 @@ then panic-wipe and exit 0.
   path (`.onion`-only, capped, zero writes unless `--to` installs).
 - **Reproducible builds**: `cargo xtask repro` builds `--bin null` twice
   (isolated target dirs, `SOURCE_DATE_EPOCH=0`, `TZ=UTC`, `LC_ALL=C`) and
-  compares SHA256 — verified bit-identical.
-  ❨target: sigstore/cosign attestation of release binaries + SBOM — the
-  signing scheme for manifests is shipped; artifact attestation is
-  release-process work❩.
+  compares SHA256 — verified bit-identical when run (operator/repo
+  check; not part of the CI gate).
+  SBOM via `cargo xtask sbom` is shipped; ❨target: sigstore/cosign
+  attestation of release binaries — manual operator ceremony today
+  (`docs/release.md`), the signing scheme for manifests is shipped❩.
 - **License hygiene**: MIT OR Apache-2.0 workspace-wide.
 
 ---
@@ -394,7 +397,7 @@ In-chat: `/quit` (goodbye + drain + wipe) · `/lock` · `/unlock` ·
 | Multi-transport Tor/I2P/Nym/PT | ✅ Auto-failover | — | ❌ |
 | Formal verification | ✅ Handshake, 5/5 lemmas | Ratchet proofs | Rare/partial |
 | HSM key isolation | ✅ Tier-1 RAM + Tier-2 probe | Native TPM/SE/YubiKey ops | ✅ (mobile OS tiers) |
-| Reproducible builds | ✅ Verified bit-identical | Sigstore + SBOM | ❌ |
+| Reproducible builds | ✅ Verified bit-identical; SBOM shipped (`cargo xtask sbom`) | Sigstore/cosign attestation (manual ceremony, `docs/release.md`) | ❌ |
 | Hybrid-signed updates | ✅ Ed25519 + SLH-DSA, gossip, .onion fetch | — | ❌ |
 | Terminal-native, zero GUI | ✅ Ratatui + line REPL | — | ❌ |
 | Deniable by default | ✅ (classical argument) | PQ-deniability models | ❌ |

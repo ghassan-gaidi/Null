@@ -92,7 +92,7 @@
           <div class="lrow"><b>Handshake establishment secrecy</b><span class="ev">tamarin root_secrecy · Dolev-Yao + compromise · CI-enforced</span><span class="st"><span class="pill p">proven</span></span></div>
           <div class="lrow"><b>Initiator KCI resistance</b><span class="ev">tamarin kci_initiator</span><span class="st"><span class="pill p">proven</span></span></div>
           <div class="lrow"><b>Verified-pinned mutual agreement</b><span class="ev">tamarin mutual_agreement · vk_echo + pinning tests · TOFU excluded</span><span class="st"><span class="pill p">proven</span></span></div>
-          <div class="lrow"><b>Ratchet secrecy / FS / PQ-PCS</b><span class="ev">modelled line-for-line; covered by 131 tests + KAT vectors + fuzz while proofs run</span><span class="st"><span class="pill i">in progress</span></span></div>
+          <div class="lrow"><b>Ratchet secrecy / FS / PQ-PCS</b><span class="ev">modelled line-for-line; covered by 131 tests + KAT vectors + fuzz while proofs run (2026-12-18 spike: even single-pair exists-trace times out)</span><span class="st"><span class="pill i">in progress</span></span></div>
           <div class="lrow"><b>Deniability (default mode)</b><span class="ev">classical argument documented · frame-level tripwire test · OE proof not claimed</span><span class="st"><span class="pill t">tested</span></span></div>
           <div class="lrow"><b>Downgrade resistance</b><span class="ev">10-case attack matrix · version floor enforced</span><span class="st"><span class="pill t">tested</span></span></div>
           <div class="lrow"><b>TreeKEM PCS / fork / gap / replay</b><span class="ev">chaos-tested · not machine-proved</span><span class="st"><span class="pill t">tested</span></span></div>
@@ -113,7 +113,7 @@
 <span class="pr">$</span> ./target/debug/null --listen 18080           <span class="cm"># terminal 1: print your null:// string</span>
 <span class="pr">$</span> NULL_DIRECT_ADDR=127.0.0.1:18080 ./target/debug/null --peer <span class="lit">'null://…'</span>  <span class="cm"># terminal 2</span></pre>
           </div>
-          <p class="hint">Over real Tor: <span class="mono">--control-port 9051</span> provisions an ephemeral onion service; dial with <span class="mono">NULL_LIVE_TRANSPORT=1</span>. Add <span class="mono">--verified</span> on both sides for ML-DSA-65 mutual auth + safety number.</p>
+          <p class="hint">Over real Tor: front the listener with a static onion service (<span class="mono">HiddenServiceDir</span>); dial with <span class="mono">NULL_LIVE_TRANSPORT=1</span>. Add <span class="mono">--verified</span> on both sides for ML-DSA-65 mutual auth + safety number.</p>
         </div>
         <section class="shead" id="docs" aria-labelledby="h-docs">
           <h2 id="h-docs">§6 — The dossier shelf</h2>

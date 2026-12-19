@@ -24,19 +24,25 @@ it set in production**.
 ## 2. Listening + discovery
 
 ```
-# Responder: bind loopback, optionally provision an ephemeral onion
-null --listen 18080 --control-port 9051 --transports tor   # prints null:// string
+# Verified flow (2026-12-19): front --listen with a STATIC hidden service
+#   torrc: HiddenServiceDir <dir>  +  HiddenServicePort 80 127.0.0.1:18080
+null --listen 18080 --transports tor   # prints null:// string; swap the
+                                       # placeholder host for your static onion
 
 # Initiator: dial over real Tor
-NULL_LIVE_TRANSPORT=1 null --peer 'null://<onion-host>.onion?k=<b64>&i=<ml-dsa:fp>'
+NULL_LIVE_TRANSPORT=1 null --peer 'null://<static-onion>.onion?k=<b64>&i=<ml-dsa:fp>'
+
+# Experimental: ephemeral provisioning via control port (see limitation below)
+null --listen 18080 --control-port 9051 --transports tor
 ```
 
 - The `--listen` string's `k=` is the listener's long-term ML-KEM-1024 ek;
   share it out-of-band **together with** the `i=` fingerprint in verified
   mode. Sharing `k=` without `i=` establishes encryption but **not
   authentication** (TOFU).
-- Front `--listen` with your own onion service if you disable
-  `--control-port`; the port binds `127.0.0.1` only.
+- Front `--listen` with your own **static** onion service (verified live,
+  below); the port binds `127.0.0.1` only. With a static service, swap
+  the printed string's placeholder `listener` host for your onion name.
 - Live verification (2026-12-19, Tor 0.4.9.11): two-process chat over a
   **static** hidden service worked both directions (initiator via a
   second Tor instance's SOCKS). Ephemeral `ADD_ONION` provisioning had

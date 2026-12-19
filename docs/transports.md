@@ -21,13 +21,22 @@ Null never embeds Tor or another anon daemon. Each transport dials a
 - **SOCKS5** (`null-transport/live.rs`): no-auth greeting `[0x05,0x01,0x00]`,
   CONNECT with ATYP `0x03` (domain) so `.onion` names are resolved by the
   proxy — **no local DNS leak** — and response parsing covers ATYP 1/3/4.
-  All I/O under a 10-second timeout.
+  Greeting/control I/O uses a 10-second timeout; CONNECT replies get
+  120 s (first onion contact legitimately takes tens of seconds).
 - **SAMv3** (`live.rs`): `HELLO VERSION MIN=3.0 MAX=3.1`, `SESSION CREATE
   STYLE=STREAM ID=<nickname> DESTINATION=TRANSIENT`, then
   `STREAM CONNECT … DESTINATION=…`.
 - **Tor control** (`live.rs`): minimal `AUTHENTICATE` (cookie or password)
-  + `ADD_ONION NEW:BEST Port=<virtport>,127.0.0.1:auto`, parses
+  + `ADD_ONION NEW:BEST Port=<virtport>,127.0.0.1:<listen-port>` (explicit
+  numeric target port; `"auto"` is rejected with 512), parses
   `250-ServiceID=<id>`, returns `<id>.onion`; 5xx responses are errors.
+  The creating control connection must stay open for the service's
+  lifetime (Tor deletes ephemeral services when it closes); the listener
+  holds it until serving ends. As of 2026-12-19 ephemeral services still
+  did not become reachable cross-instance in live tests (descriptor
+  uploads returned 200 at HSDirs, same-instance connects succeeded,
+  other-instance SOCKS returned rep=0x04) — static `HiddenServiceDir`
+  services are the verified live path (`docs/operations.md` §2).
 
 ## 2. Stub vs live
 

@@ -264,9 +264,10 @@ NULL_DIRECT_ADDR=127.0.0.1:18080 ./target/debug/null --peer 'null://…'
 ./target/debug/null --listen 18080 --tui
 ```
 
-Over real Tor, front the listener's port with an onion service
-(`--control-port 9051` provisions one automatically) and dial with
-`NULL_LIVE_TRANSPORT=1`. In-chat: `/quit` (goodbye + drain + wipe),
+Over real Tor, front the listener's port with a static onion service
+(torrc `HiddenServiceDir` — the verified setup; `--control-port`
+ephemeral provisioning is experimental, see `docs/operations.md` §2)
+and dial with `NULL_LIVE_TRANSPORT=1`. In-chat: `/quit` (goodbye + drain + wipe),
 `/lock`, `/unlock`, `/copy`. TUI: demo PIN `1234`, duress `0000`,
 Esc quits, Ctrl-C wipes.
 
