@@ -95,8 +95,12 @@ randomized flows per execution.
   Miri and a 60s/target fuzz smoke now also run weekly via
   `.github/workflows/nightly.yml` (scheduled failures are triage signals,
   not merge blockers); dudect stays local-only by design.
-- **Wycheproof-style cross-check** of ML-KEM/ML-DSA against a second
-  implementation (future work, noted in `vectors/README.md`).
+- **Wycheproof-style cross-check** of ML-KEM/ML-DSA against Python
+  `cryptography` ran 2026-12-19 (`vectors/crosscheck.py` +
+  `crosscheck.json`, verified in CI via `xtask kat`): seed→ek/vk
+  byte-identical, committed signatures verify cross-implementation,
+  Python ct (incl. tampered, implicit rejection) decapsulates
+  identically in Rust. SLH-DSA not covered (no second impl available).
 - **Tor/I2P/Nym interop tests against real daemons** — CI has no daemons;
   live dialing is covered by local stub servers + the headless suites. Running
   `NULL_LIVE_TRANSPORT=1` against real sidecars is an operator action

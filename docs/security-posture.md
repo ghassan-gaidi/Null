@@ -115,7 +115,9 @@ proof.
    remains a possible deterministic follow-up.
 5. **Sanitizer fuzz** — done as bounded campaigns (2026-12-18, §2);
    continuous/long campaigns remain a possible follow-up.
-6. **Wycheproof-style** ML-KEM/ML-DSA cross-checks (`vectors/README.md`).
+6. **Wycheproof-style** ML-KEM/ML-DSA cross-checks — done scoped
+   2026-12-19 vs Python `cryptography` 51.0.1 (`vectors/README.md`);
+   SLH-DSA remains without a second implementation.
 7. **Release posture**: SBOM shipped; sigstore/cosign attestation is a
    manual operator step (`docs/release.md`); onion update fetch shipped
    (`null update fetch`, `.onion`-only over Tor, verify-in-RAM).

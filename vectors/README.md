@@ -14,6 +14,7 @@ implementations can cross-check us and drift fails loudly
 | `mldsa.json` | Fixed-seed ML-DSA-65 vk, fingerprints, device ids, deterministic signatures | Yes, fully |
 | `handshake.json` | Fixed-field init/response with REAL signatures + wire encodings | Yes, fully |
 | `frame.json` | Decode-direction vectors (valid + bad-version) | Yes (`encode()` pads randomly by design, so encode outputs are not vectored) |
+| `crosscheck.json` | Python-cryptography-generated ML-KEM ct/shared (+tampered pair) and ML-DSA sig for `xtask kat` to verify unmodified | No (randomized generation; committed snapshot, verified by `kat --check`) |
 
 ## Independent cross-checks performed (2026-09-10)
 
@@ -22,10 +23,18 @@ implementations can cross-check us and drift fails loudly
 - **HKDF-SHA384 root**: reproduced with a from-scratch Python
   implementation of the RFC 5869 extract-and-expand formula with SHA-384
   (`salt = 0^48`, `info = "Null-v2.0-initial-root-key"`, L=48).
-- ML-KEM / ML-DSA internals rely on their crates' own audited test suites
-  plus our deterministic roundtrips; no second implementation was
-  available in this environment (noted honestly — a Wycheproof-style
-  cross-check remains future work).
+- ML-KEM / ML-DSA against a second implementation (2026-12-19): Python
+  `cryptography` 51.0.1 (`vectors/crosscheck.py`, isolated venv)
+  (a) reproduces both deterministic public keys from the committed
+  seeds byte-for-byte, (b) verifies the committed deterministic
+  ML-DSA signatures (with the `Null-v2.0-handshake` context), and
+  (c) generates an ML-KEM ciphertext + ML-DSA signature that
+  `cargo xtask kat` decapsulates/verifies unmodified — including a
+  bit-flipped ciphertext, whose implicitly-rejected shared secret
+  matches byte-for-byte in both implementations. Both directions
+  covered except Rust-generated ct → Python decap (transitively
+  covered by identical keygen + Python ct → Rust decap). SLH-DSA has
+  no available second implementation here and is not covered.
 
 ## Regenerating
 

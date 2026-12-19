@@ -32,6 +32,14 @@ All notable changes to Null are listed below. The format follows
 
 ### Added
 
+- Wycheproof-style cross-implementation checks (2026-12-19):
+  `vectors/crosscheck.py` (Python `cryptography` 51.0.1, isolated
+  venv) reproduces ML-KEM/ML-DSA public keys from the KAT seeds
+  byte-for-byte and verifies the committed deterministic signatures;
+  `cargo xtask kat` now also decapsulates/verifies the committed
+  Python-generated ct (including a bit-flipped ct whose implicitly
+  rejected shared secret matches exactly) and signature. SLH-DSA
+  excluded (no second implementation available).
 - Onion update fetch (2026-12-18): `null update fetch --url
   http://<host>.onion[/base]` downloads `manifest.json` + `null` over
   the local Tor SOCKS5 stream (`.onion`-only, http-only, no redirects,
