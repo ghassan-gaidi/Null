@@ -454,7 +454,6 @@ pub async fn dispatch(cmd: UpdateCmd) -> Result<()> {
 mod tests {
     use super::*;
     use ed25519_dalek::SigningKey;
-    use rand::rngs::OsRng;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn hex_of(b: &[u8]) -> String {
@@ -469,7 +468,14 @@ mod tests {
     }
 
     fn fixture(version: u64, binary: &[u8]) -> Fixture {
-        let sk = SigningKey::generate(&mut OsRng);
+        // from_bytes(random seed) == SigningKey::generate()'s internals;
+        // avoids the rand_core version split (see null-update tests).
+        let mut seed = [0u8; 32];
+        {
+            use rand::RngCore as _;
+            rand::rngs::OsRng.fill_bytes(&mut seed);
+        }
+        let sk = SigningKey::from_bytes(&seed);
         let sk_slh = null_update::slh::SlhReleaseKey::generate();
         let m = null_update::sign_manifest(&sk, &sk_slh, version, binary, b"lock-bytes");
         Fixture {

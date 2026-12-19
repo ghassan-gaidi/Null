@@ -29,8 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # rustsec/audit-check is end-of-life upstream; cargo-audit-install
-      # is the recommended replacement. Advisory ignores live in
-      # .cargo/audit.toml (single source; keep deny.toml in sync).
+      # is the recommended replacement. No advisory ignores are in force
+      # (dalek-5 migration retired the last one, 2026-12-19); if one is
+      # ever added, record it in deny.toml + .cargo/audit.toml together.
       - name: install cargo-audit (pinned, RustSec)
         uses: rustsec/actions/cargo-audit-install@main
         with:

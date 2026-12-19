@@ -40,7 +40,14 @@ fn fixture(dir: &std::path::Path, version: u64, binary: &[u8]) -> (String, Strin
     use null_update::{sign_manifest, slh::SlhReleaseKey};
     use rand::rngs::OsRng;
 
-    let sk = SigningKey::generate(&mut OsRng);
+    // from_bytes(random seed) == generate()'s internals; avoids the
+    // rand_core version split with our rand 0.8 OsRng.
+    let mut seed = [0u8; 32];
+    {
+        use rand::RngCore as _;
+        OsRng.fill_bytes(&mut seed);
+    }
+    let sk = SigningKey::from_bytes(&seed);
     let sk_slh = SlhReleaseKey::generate();
     let m = sign_manifest(&sk, &sk_slh, version, binary, b"lockfile-bytes");
     let mp = dir.join(format!("manifest-{version}.json"));

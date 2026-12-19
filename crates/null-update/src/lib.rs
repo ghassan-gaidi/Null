@@ -10,7 +10,6 @@ use sha3::{Digest, Sha3_256};
 /// FIPS 205 release signatures (SLH-DSA-SHA2-128s, stateless hash-based).
 pub mod slh {
     use super::*;
-    use signature::Verifier as _;
     use slh_dsa::{Sha2_128s, SigningKey as SlhSk, VerifyingKey as SlhVk};
 
     /// Release SLH-DSA keypair. Kept in memory only during signing
@@ -244,17 +243,26 @@ fn hex_decode(h: &str) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::OsRng;
+
+    // ed25519-dalek 3's generate() takes a rand_core-0.9 CryptoRng; our
+    // rand 0.8 OsRng does not implement it. from_bytes(random seed) is
+    // exactly what generate() does internally.
+    fn test_signing_key() -> SigningKey {
+        use rand::RngCore;
+        let mut seed = [0u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut seed);
+        SigningKey::from_bytes(&seed)
+    }
 
     #[test]
     fn sign_verify_and_downgrade_rejected() {
-        let sk = SigningKey::generate(&mut OsRng);
+        let sk = test_signing_key();
         let sk_slh = slh::SlhReleaseKey::generate();
         let vk_slh = sk_slh.verifying_bytes();
         let m = sign_manifest(&sk, &sk_slh, 3, b"binary-bytes", b"lock");
         m.verify(&sk.verifying_key(), &vk_slh, 3).unwrap();
         assert!(m.verify(&sk.verifying_key(), &vk_slh, 4).is_err());
-        let other = SigningKey::generate(&mut OsRng);
+        let other = test_signing_key();
         assert!(m.verify(&other.verifying_key(), &vk_slh, 1).is_err());
         // PQ-only forgery fails even with a valid classical signature.
         let other_slh = slh::SlhReleaseKey::generate();
@@ -265,7 +273,7 @@ mod tests {
 
     #[test]
     fn store_accepts_newer_rejects_rest() {
-        let sk = SigningKey::generate(&mut OsRng);
+        let sk = test_signing_key();
         let sk_slh = slh::SlhReleaseKey::generate();
         let vk_slh = sk_slh.verifying_bytes();
         let mut store = UpdateStore::new(sk.verifying_key(), vk_slh, 2);
@@ -291,7 +299,7 @@ mod tests {
 
     #[test]
     fn gossip_merge_roundtrip() {
-        let sk = SigningKey::generate(&mut OsRng);
+        let sk = test_signing_key();
         let sk_slh = slh::SlhReleaseKey::generate();
         let vk_slh = sk_slh.verifying_bytes();
         let mut a = UpdateStore::new(sk.verifying_key(), vk_slh.clone(), 1);

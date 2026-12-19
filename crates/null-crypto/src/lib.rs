@@ -31,7 +31,12 @@ pub struct EphemeralKey {
 
 impl EphemeralKey {
     pub fn generate() -> Self {
-        let secret = StaticSecret::random_from_rng(OsRng);
+        // Fill-then-convert is exactly x25519-dalek's random_from_rng;
+        // avoids its rand_core version split with our rand 0.8 OsRng.
+        use rand::RngCore;
+        let mut seed = [0u8; 32];
+        OsRng.fill_bytes(&mut seed);
+        let secret = StaticSecret::from(seed);
         let public = PublicKey::from(&secret);
         Self { secret, public }
     }
