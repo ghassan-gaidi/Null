@@ -87,12 +87,12 @@
           <h2 id="h-ledger">§4 — Honesty ledger</h2>
           <span class="ref">full posture → <a href="https://github.com/ghassan-gaidi/null/blob/main/docs/security-posture.md">docs/security-posture.md</a></span>
         </section>
-        <div class="legend"><span class="lg p">proven — machine-checked, CI</span><span class="lg t">tested — 131 tests · KATs · fuzz</span><span class="lg a">named limitation</span></div>
+        <div class="legend"><span class="lg p">proven — machine-checked, CI</span><span class="lg t">tested — 132 tests · KATs · fuzz</span><span class="lg a">named limitation</span></div>
         <div class="ledger">
           <div class="lrow"><b>Handshake establishment secrecy</b><span class="ev">tamarin root_secrecy · Dolev-Yao + compromise · CI-enforced</span><span class="st"><span class="pill p">proven</span></span></div>
           <div class="lrow"><b>Initiator KCI resistance</b><span class="ev">tamarin kci_initiator</span><span class="st"><span class="pill p">proven</span></span></div>
           <div class="lrow"><b>Verified-pinned mutual agreement</b><span class="ev">tamarin mutual_agreement · vk_echo + pinning tests · TOFU excluded</span><span class="st"><span class="pill p">proven</span></span></div>
-          <div class="lrow"><b>Ratchet secrecy / FS / PQ-PCS</b><span class="ev">modelled line-for-line; covered by 131 tests + KAT vectors + fuzz while proofs run (2026-12-18 spike: even single-pair exists-trace times out)</span><span class="st"><span class="pill i">in progress</span></span></div>
+          <div class="lrow"><b>Ratchet secrecy / FS / PQ-PCS</b><span class="ev">modelled line-for-line; covered by 132 tests + KAT vectors + fuzz while proofs run (2026-12-18 spike: even single-pair exists-trace times out)</span><span class="st"><span class="pill i">in progress</span></span></div>
           <div class="lrow"><b>Deniability (default mode)</b><span class="ev">classical argument documented · frame-level tripwire test · OE proof not claimed</span><span class="st"><span class="pill t">tested</span></span></div>
           <div class="lrow"><b>Downgrade resistance</b><span class="ev">10-case attack matrix · version floor enforced</span><span class="st"><span class="pill t">tested</span></span></div>
           <div class="lrow"><b>TreeKEM PCS / fork / gap / replay</b><span class="ev">chaos-tested · not machine-proved</span><span class="st"><span class="pill t">tested</span></span></div>

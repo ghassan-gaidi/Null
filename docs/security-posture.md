@@ -10,7 +10,7 @@ by a gate or explicitly a limitation.
 Null is a **design-confident, formally verified at the establishment
 layer** messenger: the handshake is machine-proven (5/5 Tamarin lemmas,
 CI-enforced); the ratchet phase is modelled but not yet machine-proven
-(131 tests + KATs + fuzz in the meantime); the transport/endpoint story is
+(132 tests + KATs + fuzz in the meantime); the transport/endpoint story is
 engineered and tested but has *not* been hardened by a third-party audit
 or unbounded adversarial review (side-channel exposure has only a local
 dudect measurement, §2; sanitizer fuzzing is bounded campaigns, §2). Use of `--verified` + out-of-band `i=` pinning is the
@@ -83,7 +83,7 @@ proof.
 | Coercion | duress PIN, decoy mode, USBGuard, dead-man | rubber-hose, not a proof |
 | HSM | Tier-1 software binding; Tier-2 probe | **native TPM/YubiKey/SE key ops not linked** — do not treat the probe as a key-isolation boundary |
 | Transport | Tor/I2P/Nym dialing, PT bridge templates, shaping, dummies | metadata rides the transport's own anonymity; bridge sidecars are operator-run |
-| Updates | hybrid Ed25519+SLH-DSA, monotonic floor, `check` (zero writes) + explicit `apply` (temp→rename; binary is the one deliberate disk artifact, secrets stay RAM-only) | onion fetch channel is roadmap; release-key compromise is catastrophic by design |
+| Updates | hybrid Ed25519+SLH-DSA, monotonic floor, `check` (zero writes) + explicit `apply` (temp→rename; binary is the one deliberate disk artifact, secrets stay RAM-only) + `fetch` (.onion over Tor, verify-in-RAM, live-verified 2026-12-18) | release-key compromise is catastrophic by design; hosting the onion service is an operator action |
 | Supply chain | lockfile, `--locked`, repro (+ prover pins), `xtask sbom`, `cargo-audit` + `cargo-deny` gates in `supply-chain.yml` (license allow-list, sources, advisories, duplicate/bans) | cosign attestation is a documented manual release step; SBOM contents self-certify one level of the toolchain |
 
 ## 6. Known bugs / edge cases (behave as designed, but be aware)
