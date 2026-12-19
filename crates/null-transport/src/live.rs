@@ -364,7 +364,7 @@ mod tests {
         ])
         .await;
         let mut ctl = TorController::connect(&addr, None).await.unwrap();
-        let host = ctl.add_onion(80, "127.0.0.1:auto").await.unwrap();
+        let host = ctl.add_onion(80, "127.0.0.1:18080").await.unwrap();
         assert_eq!(host, format!("{service}.onion"));
     }
 

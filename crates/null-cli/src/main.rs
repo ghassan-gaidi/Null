@@ -366,13 +366,6 @@ async fn main() -> Result<()> {
         secure_exit();
     }
 
-    if args.control_port != 0 {
-        match mux.provision_onion(args.control_port, 80).await {
-            Ok(host) => eprintln!("[null] ephemeral onion: null://{host} (share out-of-band)"),
-            Err(e) => eprintln!("[null] onion provisioning failed: {e}"),
-        }
-    }
-
     // Discovery: peer connection string.
     if let Some(peer) = args.peer.as_deref() {
         if peer == "loopback" {
@@ -433,7 +426,15 @@ async fn main() -> Result<()> {
                     stream,
                 )
             } else {
-                match mux.dial_live(&cs.onion_host, 80).await {
+                // ConnectionString stores the bare 56-char label; SOCKS
+                // needs the full .onion name or Tor treats it as DNS
+                // and returns rep=0x04 (found live 2026-12-18).
+                let onion_fqdn = if cs.onion_host.ends_with(".onion") {
+                    cs.onion_host.clone()
+                } else {
+                    format!("{}.onion", cs.onion_host)
+                };
+                match mux.dial_live(&onion_fqdn, 80).await {
                     Ok(c) => c,
                     Err(e) => {
                         eprintln!("[null] live dial failed (all transports): {e}");
@@ -963,9 +964,13 @@ async fn run_listener(
     // the initiator pins via the `i=` parameter.
     let own_id = verified.then(null_crypto::identity::IdentityKey::generate);
 
+    // Keep the controller alive until serving ends: Tor deletes
+    // ephemeral onion services when their control connection closes.
+    let mut _onion_ctl = None;
     let onion_host = if control_port != 0 {
         let mux = Multiplexer::new(vec![null_core::TransportKind::Tor]);
-        let host = mux.provision_onion(control_port, 80).await?;
+        let (host, ctl) = mux.provision_onion(control_port, 80, port).await?;
+        _onion_ctl = Some(ctl);
         // Strip the `.onion` suffix for the connection-string struct.
         host.strip_suffix(".onion").unwrap_or(&host).to_string()
     } else {

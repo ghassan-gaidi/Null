@@ -609,10 +609,24 @@ impl Multiplexer {
 
     /// Provision our own ephemeral v3 onion service via Tor control port.
     /// Returns the `.onion` hostname to share as our `null://` identity.
-    pub async fn provision_onion(&self, control_port: u16, virtport: u16) -> Result<String> {
+    pub async fn provision_onion(
+        &self,
+        control_port: u16,
+        virtport: u16,
+        target_port: u16,
+    ) -> Result<(String, live::TorController)> {
         let mut ctl =
             live::TorController::connect(&format!("127.0.0.1:{control_port}"), None).await?;
-        ctl.add_onion(virtport, "127.0.0.1:auto").await
+        // Tor requires an explicit numeric target port (512 on "auto",
+        // found live 2026-12-18).
+        let host = ctl
+            .add_onion(virtport, &format!("127.0.0.1:{target_port}"))
+            .await?;
+        // The caller MUST keep the controller alive for the service's
+        // lifetime: Tor removes ephemeral services when their creating
+        // control connection closes (found live 2026-12-18 — dropping
+        // it here made every ephemeral onion unreachable).
+        Ok((host, ctl))
     }
 }
 
