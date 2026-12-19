@@ -23,6 +23,12 @@ All notable changes to Null are listed below. The format follows
   which Tor treats as DNS (rep=0x04); the initiator now dials the full
   name. Live two-process chat over a static hidden service verified
   both directions 2026-12-19.
+- Dalek ecosystem migration (2026-12-19): curve25519-dalek 4→5.1,
+  ed25519-dalek 2→3, x25519-dalek 2→3. KAT outputs byte-identical;
+  retires the RUSTSEC-2026-0620 advisory exception — `cargo audit` is
+  clean with zero ignores. Declared MSRV raised 1.75→1.88 to match the
+  already-required floor (ratatui/ctutils/dalek-5 all need ≥1.85–1.88;
+  the old claim had also rotted via the v4 lockfile).
 
 ### Added
 

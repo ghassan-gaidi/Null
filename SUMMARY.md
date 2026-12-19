@@ -93,7 +93,7 @@ Proof status, stated plainly, in one paragraph:
   geometry, rekey policy, transport kinds, and `null://` connection-string
   parsing.
 - 12 workspace members (`resolver = "2"`, edition 2021, `rust-version`
-  1.75, license MIT OR Apache-2.0).
+  1.88, license MIT OR Apache-2.0).
 - RAM-only by design: no database, no config files, no session logs, no
   disk writes at any layer.
 

@@ -217,7 +217,7 @@ measurement — strong evidence, not proof.
 | Group (TreeKEM) secrecy on removal, fork/gap/replay rejection | **Tested** — chaos-tested, not machine-proved. |
 | Reproducible builds | **Tested** — double-build hash comparison (`cargo xtask repro`). |
 | Deniability (default mode) | **Documented** — classical argument + a frame-level tripwire test. No observational-equivalence proof is claimed. |
-| Dependency advisory posture | **CI-gated** — 5 advisories found in the locked graph on 2026-12-17 (3× serde_json, ctutils, curve25519-dalek's AVX-512 backend range): the first four are fixed by version bumps; the dalek advisory carries a reviewed, documented exception (`deny.toml`, `.cargo/audit.toml`) because Null never enables that backend. The workflow invocation itself was also broken (deny jobs never actually ran) and is fixed. |
+| Dependency advisory posture | **CI-gated, currently clean** — 5 advisories found in the locked graph on 2026-12-17 (3× serde_json, ctutils, curve25519-dalek's AVX-512 backend range) are all fixed: serde_json/ctutils by bumps, the dalek advisory by migrating to curve25519-dalek 5.1 / ed25519-dalek 3 / x25519-dalek 3 on 2026-12-19 (KAT outputs byte-identical; audit now passes with zero ignores). The deny workflow invocation itself was also broken (jobs never actually ran) and is fixed. |
 | Third-party audit | **Not performed** — open invitation; `docs/audit-scope.md` is the brief. |
 
 Explicit non-claims: anonymity against a global passive adversary beyond
