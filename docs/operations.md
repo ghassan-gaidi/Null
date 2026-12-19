@@ -37,6 +37,18 @@ NULL_LIVE_TRANSPORT=1 null --peer 'null://<onion-host>.onion?k=<b64>&i=<ml-dsa:f
   authentication** (TOFU).
 - Front `--listen` with your own onion service if you disable
   `--control-port`; the port binds `127.0.0.1` only.
+- Live verification (2026-12-19, Tor 0.4.9.11): two-process chat over a
+  **static** hidden service worked both directions (initiator via a
+  second Tor instance's SOCKS). Ephemeral `ADD_ONION` provisioning had
+  two bugs fixed live (invalid `"auto"` target port → explicit listen
+  port; controller dropped → service deleted with its control
+  connection, now held for the listener's lifetime), but ephemeral
+  services were still unreachable cross-instance in these tests
+  (descriptor uploads returned 200 at HSDirs, same-instance connects
+  succeeded, other-instance SOCKS returned rep=0x04) — prefer a static
+  hidden service until that is understood. Also fixed live: initiator
+  dial must send the full `.onion` name (the stored bare label alone
+  is treated as DNS and fails rep=0x04).
 - The literal host `listener` + `NULL_DIRECT_ADDR` are for tests; never
   use them for real peers.
 

@@ -100,7 +100,10 @@ randomized flows per execution.
 - **Tor/I2P/Nym interop tests against real daemons** — CI has no daemons;
   live dialing is covered by local stub servers + the headless suites. Running
   `NULL_LIVE_TRANSPORT=1` against real sidecars is an operator action
-  (`docs/operations.md`).
+  (`docs/operations.md`). Tor live chat verified 2026-12-19 over a static
+  hidden service (both directions); ephemeral ADD_ONION services remain
+  unreachable cross-instance (documented in `docs/operations.md` §2);
+  I2P/Nym live interop still untested.
 
 ## 8. CI topology
 

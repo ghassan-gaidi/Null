@@ -6,6 +6,24 @@ All notable changes to Null are listed below. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Ephemeral onion provisioning (`--control-port`), found live against
+  Tor 0.4.9.11 (2026-12-18/19): explicit listen-port target instead of
+  the invalid `"auto"` (was `512 Invalid VIRTPORT/TARGET`); the Tor
+  control connection is now held for the listener's lifetime (Tor
+  deletes ephemeral services when it closes — dropping it made every
+  ephemeral onion unreachable); removed a vestigial initiator-mode
+  provisioning block that forwarded nowhere. Ephemeral services still
+  did not become reachable cross-instance in live tests (descriptor
+  uploads 200, same-instance connects OK, other-instance SOCKS rep=0x04)
+  — static hidden services are the verified live path (see
+  `docs/operations.md` §2).
+- Live Tor dial sent the bare 56-char onion label without `.onion`,
+  which Tor treats as DNS (rep=0x04); the initiator now dials the full
+  name. Live two-process chat over a static hidden service verified
+  both directions 2026-12-19.
+
 ### Added
 
 - Onion update fetch (2026-12-18): `null update fetch --url
