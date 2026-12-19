@@ -291,7 +291,7 @@ impl Inbox {
     /// their results merged (first notice wins, texts and outbound
     /// concatenated, goodbye latched).
     pub fn receive_batch(&mut self, blob: &[u8], ad: &[u8]) -> anyhow::Result<InboxOut> {
-        if blob.is_empty() || blob.len() % FRAME_SIZE != 0 {
+        if blob.is_empty() || !blob.len().is_multiple_of(FRAME_SIZE) {
             return Err(anyhow::anyhow!(
                 "blob {} is not a whole number of frames",
                 blob.len()

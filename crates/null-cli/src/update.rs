@@ -25,7 +25,7 @@ fn flag_or_env(flag: &Option<String>, env: &str, what: &str) -> Result<String> {
 
 fn hex_bytes(h: &str, what: &str) -> Result<Vec<u8>> {
     let h = h.trim();
-    if h.len() % 2 != 0 || !h.bytes().all(|c| c.is_ascii_hexdigit()) {
+    if !h.len().is_multiple_of(2) || !h.bytes().all(|c| c.is_ascii_hexdigit()) {
         anyhow::bail!("{what} must be even-length hex");
     }
     (0..h.len())

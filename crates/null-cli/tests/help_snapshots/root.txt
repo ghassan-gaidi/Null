@@ -1,0 +1,45 @@
+Null v2.0 — PQ terminal messenger (RAM-only)
+
+Usage: null [OPTIONS] [COMMAND]
+
+Commands:
+  group    Group messaging (Null-MLS TreeKEM)
+  devices  Device roster (enroll/revoke/list, fan-out set, member ids)
+  update   Release update check/apply/fetch
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --safe
+          Open benign decoy IRC-like interface; real session behind /unlock
+      --verified
+          Enable ML-DSA identity + safety-number verification
+      --deniable
+          Pure deniable mode (default): strip all signature material
+      --secure-input
+          Read keystrokes from /dev/input to bypass terminal keyloggers (needs root)
+      --peer <PEER>
+          Peer's null:// connection string, or `loopback` for the self-test demo
+      --transports <TRANSPORTS>
+          Transports in priority order, e.g. tor,i2p,nym [default: tor,i2p,nym]
+      --snowflake-rendezvous <SNOWFLAKE_RENDEZVOUS>
+          Snowflake broker domain (flag > $NULL_SNOWFLAKE_RENDEZVOUS > built-in placeholder)
+      --webtunnel-front <WEBTUNNEL_FRONT>
+          WebTunnel front domain (flag > $NULL_WEBTUNNEL_FRONT > built-in placeholder)
+      --auto-lock-secs <AUTO_LOCK_SECS>
+          Auto-lock seconds (default 30 min idle per §8.4 dead-man baseline) [default: 1800]
+      --dead-man-secs <DEAD_MAN_SECS>
+          Dead man's switch: panic-wipe keys and exit after N idle seconds (§8.4). 0 disables (default); distinct from auto-lock above [default: 0]
+      --usbguard
+          Panic-wipe when a new /dev node appears (unknown USB insertion, §8.4)
+      --control-port <CONTROL_PORT>
+          Tor control port for ephemeral onion provisioning (0 = disabled) [default: 0]
+      --listen <LISTEN>
+          Responder mode: bind 127.0.0.1:<PORT> (fronted by your onion service) and serve one inbound handshake. Prints your null:// string
+      --tui
+          Full-screen Ratatui chat (loopback or live sessions; real pipeline)
+      --hsm <HSM>
+          Local-secret backend: `software` (Tier 1, RAM-only default) or `check` (also probe for TPM/YubiKey isolates) [default: software]
+  -h, --help
+          Print help
+  -V, --version
+          Print version

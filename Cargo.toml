@@ -34,8 +34,7 @@ null-tui = { path = "crates/null-tui" }
 null-update = { path = "crates/null-update" }
 zeroize = { version = "1", features = ["zeroize_derive"] }
 rand = "0.8"
-rand_core = "0.6"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time", "sync", "signal", "io-std"] }
 proptest = "1"

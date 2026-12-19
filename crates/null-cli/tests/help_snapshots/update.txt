@@ -1,0 +1,12 @@
+Release update check/apply/fetch
+
+Usage: null update <COMMAND>
+
+Commands:
+  check  Verify a manifest+binary pair (zero writes)
+  apply  Verify then install via temp-file + atomic rename
+  fetch  Fetch manifest+binary from a Tor .onion service, verify them (zero writes unless --to installs via temp-file + atomic rename)
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help

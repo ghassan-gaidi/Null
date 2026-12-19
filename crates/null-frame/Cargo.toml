@@ -2,10 +2,10 @@
 name = "null-frame"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
 null-core = { workspace = true }
-null-crypto = { workspace = true }
 rand.workspace = true
 thiserror.workspace = true

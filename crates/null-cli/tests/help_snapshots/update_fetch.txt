@@ -1,0 +1,11 @@
+Fetch manifest+binary from a Tor .onion service, verify them (zero writes unless --to installs via temp-file + atomic rename)
+
+Usage: null update fetch [OPTIONS]
+
+Options:
+      --url <URL>                          Base http://…onion/ URL; else $NULL_UPDATE_URL
+      --release-vk <RELEASE_VK>            
+      --release-vk-slh <RELEASE_VK_SLH>    
+      --current-version <CURRENT_VERSION>  
+      --to <TO>                            Install path (parent must exist; never implied)
+  -h, --help                               Print help

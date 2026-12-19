@@ -105,7 +105,7 @@ impl Frame {
     /// frames. Rejects any blob whose length is not a multiple of
     /// FRAME_SIZE (a receiver can round-trip a single-frame blob unchanged).
     pub fn decode_batch(raw: &[u8]) -> Result<Vec<Frame>> {
-        if raw.is_empty() || raw.len() % FRAME_SIZE != 0 {
+        if raw.is_empty() || !raw.len().is_multiple_of(FRAME_SIZE) {
             return Err(NullError::Frame(format!(
                 "blob {} is not a whole number of frames",
                 raw.len()

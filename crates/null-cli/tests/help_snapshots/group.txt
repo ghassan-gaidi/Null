@@ -1,0 +1,20 @@
+Group messaging (Null-MLS TreeKEM)
+
+Usage: null group <COMMAND>
+
+Commands:
+  create  Create a fresh one-member group; prints STATE + MEMBER
+  keygen  Generate member identity material; prints MEMBER + KEYPACKAGE + DK
+  join    Join from a Welcome; prints STATE
+  info    Show group id, epoch, member count (state via --state or stdin)
+  roster  List roster as `ROSTER <hex> <pos>` lines
+  add     Add a member KeyPackage; prints COMMIT + WELCOME + STATE
+  remove  Remove a member; prints COMMIT + STATE
+  update  Rotate our path (forward secrecy); prints COMMIT + STATE
+  sync    Ingest a broadcast commit; prints advanced STATE
+  send    Send a group message (lands in Task 5c)
+  recv    Receive a group message (lands in Task 5c)
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
