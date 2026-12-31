@@ -1,29 +1,16 @@
-# Null — Post-Quantum, Metadata-Resistant Terminal Messenger
+# Null — Post-Quantum, RAM-Only Terminal Messenger
 
-[![CI](https://github.com/ghassan-gaidi/null/actions/workflows/ci.yml/badge.svg)](https://github.com/ghassan-gaidi/null/actions/workflows/ci.yml)
-![Rust](https://img.shields.io/badge/rust-1.88%2B-orange)
-![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
+[![CI](https://github.com/ghassan-gaidi/Null/actions/workflows/ci.yml/badge.svg)](https://github.com/ghassan-gaidi/Null/actions/workflows/ci.yml)
+[![Tamarin](https://github.com/ghassan-gaidi/Null/actions/workflows/tamarin.yml/badge.svg)](https://github.com/ghassan-gaidi/Null/actions/workflows/tamarin.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-blue?style=flat-square)](LICENSE)
 
-**Landing page:** <https://ghassan-gaidi.github.io/Null/> — the full dossier:
-threat grid, 2026 SOTA table, honesty ledger, run-it terminal. 0 bytes of
-JavaScript, 0 third-party requests. (URL is case-sensitive — repo is `Null`.)
+Serverless P2P terminal messenger over Tor / I2P / Nym with 2,048-byte fixed frames, continuous ML-KEM-1024 + X25519 rekeying (every ≤ 50 messages / 7 days), and 5/5 Tamarin handshake lemmas proven in CI ([security posture & unproven bounds](docs/security-posture.md)).
 
-> **Mission.** Null exists to make private conversation *verifiable*:
-> end-to-end encrypted messaging with post-quantum forward secrecy and
-> healing, deniable by default, with no identifiers, no central servers,
-> and no disk residue — where every security claim traces to code,
-> proof, or test, and whatever isn't proven yet is labeled as such.
+```sh
+cargo run --locked --bin null -- --peer loopback
+```
 
-**Null** is a zero-telemetry, serverless, post-quantum peer-to-peer terminal
-messenger. It runs entirely in volatile RAM, leaves zero forensic residue, and
-provides **ongoing post-quantum rekeying inside a continuous triple ratchet**
-(Kyber re-encapsulation mixed into the root key every ≤ 50 messages / 7 days),
-multi-transport censorship resistance, and hardware-presence-aware key
-handling — all in a terminal-native app.
-
-Everything below is implemented and tested in this repository: 132 tests green,
-`clippy -D warnings` clean, reproducible builds verified bit-identical, and
-live two-process chats (deniable, verified, TUI) proven over real sockets.
+Landing page: <https://ghassan-gaidi.github.io/Null/> (0 bytes of JS, 0 third-party requests; URL is case-sensitive). Implemented and verified here: 132 tests green, `clippy -D warnings` clean, reproducible builds verified bit-identical, and live two-process chats over real sockets.
 
 ---
 
