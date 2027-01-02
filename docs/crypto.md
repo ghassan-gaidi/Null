@@ -18,7 +18,7 @@ string or constant used by the code.
 | Release signatures | Ed25519 + SLH-DSA-SHA2-128s (FIPS 205) | both mandatory; `null-update`, not `null-crypto` |
 | RNG | `OsRng` every session | deterministic RNGs exist only for KATs and tree node keys |
 
-Host functions from `null-core`: `PROTOCOL_VERSION = 0x0002`,
+Host functions from `null-core`: `PROTOCOL_VERSION = 0x0003`,
 `FRAME_SIZE = 2048`, `FRAME_HEADER_SIZE = 32`, `MAX_PAYLOAD_SIZE = 1984`,
 `TAG_SIZE = 16`, `KYBER_REKEY_INTERVAL_MSGS = 50`,
 `KYBER_REKEY_INTERVAL_SECS = 604800`.
@@ -74,31 +74,46 @@ Every rejection is a loud `NullError::Crypto`, not a silent fallback.
 ## 3. Session state and the three ratchets
 
 `Session` holds: `send_counter`, `recv_counter`, `msgs_since_kyber`,
-`root_key [u8;48]`, `chain_key [u8;48]`, `ecdh_ratchet` (live X25519
-ephemeral), `peer_ecdh_pub`, `kyber_longterm` + `peer_kyber_ek`,
-`kyber_generation`, `retained_rekeys` (≤ 8), and `skipped` (chain-key cache
-bounded by `MAX_SKIP = 200`, wiped on drop).
+`root_key [u8;48]`, `send_chain [u8;48]`, `recv_chain [u8;48]`,
+`ecdh_ratchet` (current X25519 ephemeral) + `eph_history` (bounded
+previous local ephemerals, `MAX_EPH_HISTORY = 200`, wiped on drop),
+`peer_ecdh_pub`, `kyber_longterm` + `peer_kyber_ek`, `kyber_generation`,
+`retained_rekeys` (≤ 8), and `skipped` (receive-chain key cache bounded by
+`MAX_SKIP = 200`, wiped on drop).
 
-### 3.1 Symmetric chain
+### 3.1 Direction-separated symmetric chains
 
-- Init: `chain = HKDF(root, 0³⁴⁸, "Null-v2.0-chain-init")` → 48 B.
-- Step: `chain' = HKDF(chain, 0³⁴⁸, "Null-v2.0-chain-step")` → 48 B.
+- Init (v3): `send_chain`/`recv_chain` are separate HKDF outputs from the
+  root, using direction labels. The initiator's send chain and the
+  responder's receive chain both use `"Null-v3.0-chain-init-a2b"`; the
+  reverse direction uses `"Null-v3.0-chain-init-b2a"`. Role comes from the
+  handshake (`finalize` is initiator, `respond` is responder), so both
+  sides agree without sharing one chain.
+- Step: `chain' = HKDF(chain, 0³⁴⁸, "Null-v3.0-chain-step")` → 48 B.
 - Message key: `HKDF(root ‖ chain ‖ counter(8 BE) ‖ ecdh(32) ‖
-  kyber_shared, 0³⁴⁸, "Null-v2.0-message-key")` → 32 B. (`counter` is the
+  kyber_shared, 0³⁴⁸, "Null-v3.0-message-key")` → 32 B. (`counter` is the
   8-byte big-endian send or hop counter.) Keys are derived on the stack for
   `kyber_shared.len() <= 64`; larger inputs use a heap buffer — either
   path is zeroized.
+- Because send and receive chains are independent, simultaneous sends
+  advance only their own direction and cannot desynchronize the other.
 
-### 3.2 ECDH ratchet
+### 3.2 ECDH ratchet (hint + bounded history)
 
-Fresh X25519 ephemeral per sent message, **rotate-before-send**; the
-receiver derives a candidate DH from the frame's `ecdh_pub`, and only
-adopts it as `peer_ecdh_pub` after the AEAD tag verifies. This keeps both
-sides' `DH` equal at every counter (`model/ratchet.spthy` `executable`).
+Fresh X25519 ephemeral per sent message, **rotate-before-send**. Each
+message carries:
 
-Documented limitation: a *late* frame decrypts only if the receiver has
-not rotated its own ECDH secret since (per-message DH rotation), because
-the receiver cannot keep every past secret.
+- `ecdh_pub` — the sender's new ephemeral public key, and
+- `ecdh_hint` — the receiver ephemeral public key the sender combined
+  with (`peer_ecdh_pub` at send time).
+
+The receiver looks up `ecdh_hint` among its current ephemeral and
+`eph_history` (`MAX_EPH_HISTORY = 200`), derives
+`DH(local_secret_named_by_hint, ecdh_pub)`, and adopts `ecdh_pub` as
+`peer_ecdh_pub` only after the AEAD tag verifies. This is exact for
+crossed/simultaneous sends (both peers may have rotated before seeing each
+other) and for late frames, as long as the hinted secret is still in the
+bounded history. Failure to resolve a hint is a loud `Crypto` error.
 
 ### 3.3 Kyber (PQ) re-encapsulation
 
@@ -107,13 +122,21 @@ the receiver cannot keep every past secret.
   (`encrypt`) and the receiver (`decrypt`) count toward this — a mostly
   silent peer will still rekey on its own next send.
 - Send side: emit a `KyberRekey` frame with the fresh ciphertext *first*,
-  then the data frame. Receive side: `mix_kyber_shared`:
+  then the data frame. Payload is an authenticated envelope
+  `tag(16) ‖ ct(1568)`: `tag` is a ChaCha20-Poly1305 tag over empty
+  plaintext with `ct` as associated data, keyed by
+  `HKDF(current_root, 0³⁴⁸, "Null-v3.0-rekey-auth")` (derived *before*
+  mixing `k_new`). Receive side verifies the tag against its current root
+  **before** decapsulation or any mutation, then `mix_kyber_shared`:
   `root' = HKDF(root ‖ k_new, 0³⁴⁸, "kyber-ratchet")` → 48 B; increments
-  `kyber_generation` and retains the ciphertext+secret for replay
+  `kyber_generation` and retains the envelope+secret for replay
   (`RETAINED_REKEYS = 8`).
-- Rekey ciphertexts are **unauthenticated**: injection causes *desync
-  (DoS)*, never key leakage; the session fails loud (re-handshake demand)
-  via the Inbox resync state machine (`docs/wire-protocol.md` §5).
+- Forged, tampered, or replayed rekey envelopes fail the tag check and
+  leave the root/generation untouched; the session fails loud (re-handshake
+  demand) via the Inbox resync state machine (`docs/wire-protocol.md` §8).
+  Note: if *both* peers initiate a rekey before receiving the other's,
+  each mixes its own `k_new` first and the tags no longer verify on the
+  crossed rekey — the session fails loud rather than silently diverging.
 - Quantum PCS: after one successful rekey, an adversary who compromised
   everything before it no longer knows the root. Classical PCS after one
   message (ECDH ratchet).
@@ -127,8 +150,8 @@ the receiver cannot keep every past secret.
   `hex(ek_sender)|hex(ek_receiver)|{PROTOCOL_VERSION}` (long-term Kyber
   eks, `ad_for_bytes` — identical on both sides, direction-bound).
 - Wire: `EncryptedMessage = counter(8 BE) ‖ kyber_generation(8 BE) ‖
-  ecdh_pub(32) ‖ ciphertext` — minimum 48 B before the payload; decode
-  rejects anything shorter.
+  ecdh_pub(32) ‖ ecdh_hint(32) ‖ ciphertext` — minimum 80 B before the
+  payload; decode rejects anything shorter.
 - The `kyber_generation` field rides every message, so missed rekeys are
   *detected* (never silently diverged): receiver older than the message's
   generation buffers + requests a replay
@@ -137,12 +160,15 @@ the receiver cannot keep every past secret.
 
 ## 5. Out-of-order and loss behavior
 
-- `skipped` maps `u64` counters → **chain keys** (48 B), bounded by
+- `skipped` maps `u64` counters → **receive-chain keys** (48 B), bounded by
   `MAX_SKIP = 200` in both jump size and total entries; message keys are
-  re-derived per frame from the cached chain key plus the frame's own
-  `ecdh_pub`. Replays and oversized forward jumps are rejected.
-- Three bounded-loss mechanisms are *deliberately distinct*: `MAX_SKIP`
-  (out-of-order jumps), `RETAINED_REKEYS` (rekey replay), and the Inbox's
+  re-derived per frame from the cached chain key, the frame's `ecdh_pub`,
+  and the local secret selected by `ecdh_hint` (current or in the
+  `MAX_EPH_HISTORY = 200` history). Replays and oversized forward jumps are
+  rejected before any state mutation.
+- Four bounded mechanisms are *deliberately distinct*: `MAX_SKIP`
+  (out-of-order jumps), `MAX_EPH_HISTORY` (receive-side ECDH catch-up
+  history), `RETAINED_REKEYS` (rekey replay), and the Inbox's
   `MAX_PENDING = 16` / `MAX_REKEY_ROUNDS = 3` (pending undecryptable
   buffer and resync cap). Conflating them in a review is a common error —
   `docs/audit-scope.md` calls this out.
@@ -164,8 +190,10 @@ the receiver cannot keep every past secret.
 | Label | Used for |
 |---|---|
 | `Null-v2.0-initial-root-key` | handshake root KDF |
-| `Null-v2.0-chain-init` / `Null-v2.0-chain-step` | symmetric chain |
-| `Null-v2.0-message-key` | per-message AEAD key |
+| `Null-v3.0-chain-init-a2b` / `Null-v3.0-chain-init-b2a` | direction-separated symmetric chains |
+| `Null-v3.0-chain-step` | symmetric chain step |
+| `Null-v3.0-message-key` | per-message AEAD key |
+| `Null-v3.0-rekey-auth` | KyberRekey envelope authentication key |
 | `kyber-ratchet` | rekey root mix |
 | `Null-v2.0-handshake` | ML-DSA signature context |
 | `Null-v2.0-device:` / `Null-v2.0-device-member:` | device id / member id |
@@ -194,7 +222,8 @@ Kyber rekey cadence is what bounds Harvest-now-decrypt-later exposure).
 
 ## 9. Files
 
-- Implementation: `crates/null-crypto/src/lib.rs` (1572 lines, 14 tests).
+- Implementation: `crates/null-crypto/src/lib.rs` (21 tests; incl. crossed-send,
+  forged-frame, and rekey-forgery/replay regressions).
 - Models: `model/handshake.spthy` (5/5 proven), `model/ratchet.spthy`
   (modelled, proofs in progress).
 - Vectors: `vectors/{x25519,kdf,kyber,mldsa,handshake,frame}.json`.

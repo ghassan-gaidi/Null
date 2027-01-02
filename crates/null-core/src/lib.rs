@@ -6,8 +6,8 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Protocol version. SUMMARY.md §6.1: 0x0002.
-pub const PROTOCOL_VERSION: u16 = 0x0002;
+/// Protocol version. SUMMARY.md §6.1: 0x0003.
+pub const PROTOCOL_VERSION: u16 = 0x0003;
 /// Fixed network frame size — eliminates length-based traffic analysis.
 pub const FRAME_SIZE: usize = 2048;
 /// Frame header size (§6.1).

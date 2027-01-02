@@ -1,6 +1,10 @@
 /*
  * Null Triple Ratchet (NTR) — symbolic security model (LEGACY combined file).
  *
+ * NOTE: predates protocol v3 (directional chains, ecdh_hint/ephemeral
+ * history, authenticated rekey envelopes). Kept only as historical
+ * reference; model/ratchet.spthy carries the current shapes.
+ *
  * SUPERSEDED by the assume-guarantee split: model/handshake.spthy (fully
  * verified 5/5, enforced in CI) + model/ratchet.spthy (modelled, proofs in
  * progress — chain-update loop diverges under default heuristics). This

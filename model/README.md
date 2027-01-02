@@ -27,8 +27,13 @@ authentication.
 
 ## In progress (`model/ratchet.spthy` — modelled, parse-checked in CI)
 
-Per-message ECDH ratchet (rotate-before-send) + symmetric chain +
-periodic Kyber re-encapsulation, with session/long-term compromise.
+Per-message ECDH ratchet (rotate-before-send, `ecdh_hint` + local
+ephemeral history lookup) + direction-separated symmetric chains +
+periodic Kyber re-encapsulation with a root-authenticated envelope, with
+session/long-term compromise. The model fixes crossed-send DH equality
+via the same hint/history shape as the code (history bound omitted as an
+availability abstraction) and rejects forged/replayed rekey envelopes by
+requiring a tag under the current root.
 Intended lemmas (`executable`, `rekey_executable`,
 `msg_secrecy_no_compromise`, `forward_secrecy`, `pcs_after_rekey`) are
 stated in the file but automated proving diverges. A timeboxed spike

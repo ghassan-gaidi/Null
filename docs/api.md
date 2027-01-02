@@ -36,7 +36,8 @@ every public item in `null-crypto` names the Tamarin term it maps to
   `finalize[_verified]`), `respond[_verified]`.
 - Session: `Session` (`encrypt`, `decrypt`, `kyber_rekey_*`,
   `needs_kyber_rekey`, `rekey_events_since`, counters), `EncryptedMessage`
-  (`encode`/`decode`), constants `MAX_SKIP`, `RETAINED_REKEYS`.
+  (`encode`/`decode`), constants `MAX_SKIP`, `MAX_EPH_HISTORY`,
+  `MESSAGE_HEADER_LEN`, `RETAINED_REKEYS`.
 - `pub mod identity`: `IdentityKey`, ML-DSA-65 sign/verify, fingerprints.
 
 ### `null-frame`

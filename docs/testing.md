@@ -19,7 +19,7 @@ failure mode.
 | Transport | multiplexer, obfs4, loopback, blob batching cap | `null-transport` (11 tests) |
 | CLI | two-process chats, headless TUI sessions | `null-cli` |
 
-**132** test attributes workspace-wide (`#[test]` + `#[tokio::test]`,
+**137** test attributes workspace-wide (`#[test]` + `#[tokio::test]`,
 including the `#[test]` inside the `ratchet_interleave.rs` `proptest!`
 block), enforced by `cargo xtask doccheck`: if the docs ever stop
 matching the source count, CI fails. The proptest itself runs 128
@@ -33,7 +33,8 @@ randomized flows per execution.
 | Initiator KCI resistance | Tamarin `kci_initiator` | tamarin.yml |
 | PINNED mutual agreement | Tamarin `mutual_agreement` + `vk_echo`/stale-ek/pinning unit tests | tamarin.yml + cargo test |
 | Deniable-by-default (no signature bytes) | `deniability.rs` frame tripwire ("ML-DSA-65 vk (1952B) + signature (3309B) = 5261B minimum delta") | cargo test |
-| Ratchet roundtrip + out-of-order | encrypt/decrypt interleavings, skipped-key cache (window `MAX_SKIP = 200`) | cargo test |
+| Ratchet roundtrip + out-of-order | encrypt/decrypt interleavings, skipped-key cache (window `MAX_SKIP = 200`), crossed/simultaneous bursts via `ecdh_hint` + history | cargo test |
+| Forged frame / rekey rejection | `forged_frame_does_not_consume_next_counter` / `..._skipped_key` (verify-before-mutate); `kyber_rekey_forgery_and_replay_rejected_without_mutation` | cargo test |
 | Rekey trigger | `rekey_trigger_at_50` in crypto; session test `rekey_fires_at_50_and_heals_over_frames` — message 51 carries KyberRekey + Data | cargo test |
 | Interleaved ratchet (stateful fuzz) | `ratchet_interleave.rs` proptest: 128 randomized alternating A↔B flows through handshake + frames + rekey boundary, asserting lossless ordered exact-match delivery and counter discipline both ways | cargo test |
 | Lossy / reordered rekey delivery | `rekey_loss.rs` proptest (64 cases): rekey held 0–3 frames while data flows (loss + reorder), asserting lossless ordered recovery + nonzero buffering; fixed test for permanent withholding asserts loud `re-handshake` failure | cargo test |

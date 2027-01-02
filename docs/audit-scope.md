@@ -54,8 +54,10 @@ eliminated).
   targets under ASan/UBSan (`fuzz/`), ~82.7M executions on 2026-12-18 with
   no crashes; the stable `xtask fuzz` corpus remains the CI gate.
 - TreeKEM is MLS-shaped, not RFC 9420; no interop claim.
-- Rekey ciphertexts are unauthenticated: injection causes desync (DoS),
-  never key leakage; the session fails loud (re-handshake demand).
+- Rekey envelopes are authenticated under the pre-rekey root; forged,
+  tampered, or replayed rekeys are rejected before state mutation. A
+  simultaneous rekey race between both peers fails loud
+  (re-handshake demand).
 - `unsafe` surface: 15 sites, documented per-site in code comments;
   `HardenedBuffer` paths (null-memory) miri-tested 2026-12-17, libc FFI
   sites review-only (not miri-reachable).
@@ -67,9 +69,9 @@ For each item, confirm the Tamarin abstraction matches the Rust:
 - [ ] `root = h(<dh3, kq, 'root'>)` ⇔ `initial_root_key`
 - [ ] pinned `(ek, vk)` directory pair for the same `$B` ⇔ `null://` `k=`+`i=` with `expected_fp` pinning; echo `vkA` ⇔ `vk_echo`; attested `ek` ⇔ stale-key fail-closed
 - [ ] degenerate peer/DH-output rejection ⇔ `EphemeralKey::diffie_hellman` + `NonDegeneratePeer` restriction
-- [ ] rotate-before-send DH term equality ⇔ `encrypt`/`decrypt` order
-- [ ] chain advance `h(<chain,'chain'>)` ⇔ `advance_chain`
-- [ ] rekey mixes fresh `k_new` into root, chain untouched ⇔ `mix_kyber_shared`
+- [ ] rotate-before-send DH term equality + `ecdh_hint`/history selection ⇔ `encrypt`/`decrypt` ECDH catch-up
+- [ ] directional chain advance `h(<chain,'chain'>)` per direction ⇔ `send_chain`/`recv_chain` steps
+- [ ] rekey mixes fresh `k_new` into root, chain untouched ⇔ `mix_kyber_shared` (envelope tag verified first)
 - [ ] verified transcripts ⇔ `signing_msg` (init + response, incl. device id)
 - [ ] generation counters/gossip NOT modelled (loss recovery is
       availability-only; confirm it cannot affect key secrecy)
@@ -77,7 +79,7 @@ For each item, confirm the Tamarin abstraction matches the Rust:
 ## 6. How to verify locally
 
 ```bash
-cargo test --workspace --locked          # 132 tests
+cargo test --workspace --locked          # 137 tests
 cargo xtask fuzz 20000                   # decoder corpus
 cargo run -p xtask -- repro              # bit-identical builds
 tamarin-prover --prove model/handshake.spthy   # 5/5 lemmas (needs Maude 3.5.1, see model/README.md)

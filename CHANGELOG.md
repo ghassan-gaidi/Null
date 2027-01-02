@@ -6,8 +6,25 @@ All notable changes to Null are listed below. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Protocol v3 ratchet and wire format (`PROTOCOL_VERSION = 0x0003`):
+  direction-separated send/receive chains; messages carry an `ecdh_hint`
+  resolved against bounded local-ephemeral history (`MAX_EPH_HISTORY = 200`)
+  so crossed/simultaneous sends and late frames decrypt; KyberRekey
+  payloads are authenticated envelopes (`tag(16) ‖ ct`) keyed by the
+  pre-rekey root, rejecting forged/tampered/replayed rekeys before state
+  mutation. KAT vectors regenerated; docs and `model/ratchet.spthy` updated
+  (Tamarin parse/prove still pending). Old `0x0002` peers are rejected at
+  frame decode by design.
+
 ### Fixed
 
+- `Session::decrypt` now verifies everything (counter/skipped-key lookup,
+  ECDH hint selection, AEAD tag) before mutating state, so one forged frame
+  no longer consumes a counter or skipped key and kills the next genuine
+  message. Regression tests cover crossed sends, crossed bursts, and
+  rekey forgery/replay.
 - Ephemeral onion provisioning (`--control-port`), found live against
   Tor 0.4.9.11 (2026-12-18/19): explicit listen-port target instead of
   the invalid `"auto"` (was `512 Invalid VIRTPORT/TARGET`); the Tor

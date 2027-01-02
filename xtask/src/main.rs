@@ -178,6 +178,7 @@ fn fuzz(iters: usize, seed: u64) -> Result<()> {
                 counter: rng.next(),
                 kyber_gen: rng.next() % 3,
                 ecdh_pub: rng.bytes(32).try_into().unwrap(),
+                ecdh_hint: rng.bytes(32).try_into().unwrap(),
                 ciphertext: rng_bytes(&mut rng, 500),
             };
             let mut wire = msg.encode();
@@ -359,7 +360,7 @@ fn kat(check: bool) -> Result<()> {
 
     // 6. Frame decode vectors (encode pads randomly, so vectors are decode-direction).
     let mut raw_ok = vec![0u8; 2048];
-    raw_ok[0..2].copy_from_slice(&0x0002u16.to_be_bytes());
+    raw_ok[0..2].copy_from_slice(&null_core::PROTOCOL_VERSION.to_be_bytes());
     raw_ok[2] = 0x01; // Data
     raw_ok[3..11].copy_from_slice(&7u64.to_be_bytes());
     raw_ok[11..15].copy_from_slice(&5u32.to_be_bytes());

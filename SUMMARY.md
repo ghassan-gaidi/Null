@@ -17,7 +17,7 @@ presence probing, and a formally verified establishment layer.
 
 Proof status, stated plainly, in one paragraph:
 
-- **Engineered & tested**: 132 tests green, `clippy -D warnings` clean,
+- **Engineered & tested**: 137 tests green, `clippy -D warnings` clean,
   committed known-answer vectors, a stable-channel deterministic fuzz
   corpus over every wire decoder, live two-process chats (deniable,
   verified, TUI) exercised over real sockets, and bit-identical reproducible
@@ -108,7 +108,7 @@ three DH computations:
 
 | Ratchet component | Source | Rekey trigger | Quantum resistance |
 |---|---|---|---|
-| ECDH ratchet | Fresh X25519 ephemeral per message | Every sent message (rotate-before-send) | Classical only |
+| ECDH ratchet | Fresh X25519 ephemeral per message + `ecdh_hint`/history catch-up | Every sent message (rotate-before-send) | Classical only |
 | Kyber ratchet | ML-KEM-1024 re-encapsulation to the peer's long-term ek | Every 50 messages or 604800 s (7 days), counted on **both** sides | Post-quantum |
 | Symmetric ratchet | HKDF-SHA384 chain advancement | Every message | Post-quantum once the root is PQ |
 
@@ -154,14 +154,22 @@ pinning, agreement is TOFU and is *not* claimed as a proof.
 
 - AEAD: ChaCha20-Poly1305, 256-bit keys derived per message via
   `HKDF-SHA384(root ‖ chain ‖ counter ‖ ecdh ‖ kyber_shared, 0³⁴⁸,
-  "Null-v2.0-message-key")` → 32 B.
+  "Null-v3.0-message-key")` → 32 B. Each direction has its own chain
+  (`Null-v3.0-chain-init-a2b` / `-b2a`), so simultaneous sends cannot
+  desync each other.
 - Nonce: 12 bytes, `[0u8;4] ‖ counter.to_be_bytes()`.
 - Associated data: the session layer binds
   `"{sender}|{receiver}|{PROTOCOL_VERSION}"` (onion labels) or the hex
   long-term Kyber eks (`docs/wire-protocol.md`), so a message cannot be
   replayed into another direction or version.
 - Wire format: `counter(8) ‖ kyber_generation(8) ‖ ecdh_pub(32) ‖
-  ciphertext` — every message carries its PQ generation for loss detection.
+  ecdh_hint(32) ‖ ciphertext` — every message carries its PQ generation
+  for loss detection and the receiver-ephemeral hint used by the sender's
+  DH term (`ecdh_hint`, resolved against current + `MAX_EPH_HISTORY = 200`
+  local ephemerals so crossed sends decrypt).
+- Kyber rekey frames carry `tag(16) ‖ ct`: the tag is verified against
+  the pre-rekey root before decapsulation, rejecting forged/tampered/replayed
+  rekeys without mutating state.
 
 ### 4.4 Key timeline, forward secrecy, PCS
 
@@ -171,6 +179,8 @@ pinning, agreement is TOFU and is *not* claimed as a proof.
   ephemeral on both sides); quantum PCS at the **next Kyber rekey**.
 - Recovery bounds, independent and not to be conflated:
   - skipped-jump window `MAX_SKIP = 200` (chain keys cached, wiped on drop);
+  - local-ephemeral history `MAX_EPH_HISTORY = 200` for receive-side ECDH
+    catch-up (crossed sends / late frames);
   - retained rekeys `RETAINED_REKEYS = 8` for loss replay;
   - pending undecryptable buffer `MAX_PENDING = 16` and
   - hard resync cap `MAX_REKEY_ROUNDS = 3` — beyond it the session
@@ -232,7 +242,7 @@ order.
   payload, same 2048-byte form) at the shaped rate in line and TUI modes.
 - Frame types: `Data(0x01)`, `Dummy(0x02)`, `Control(0x03)`,
   `KyberRekey(0x04)`; any other type byte is rejected. Version mismatch
-  (`PROTOCOL_VERSION = 0x0002`) is rejected at decode.
+  (`PROTOCOL_VERSION = 0x0003`) is rejected at decode.
 
 ### 5.3 Connection lifecycle
 
@@ -340,7 +350,7 @@ rest is covered by tests/KATs/fuzz and stated as such.
 | Initiator KCI resistance | Tamarin `kci_initiator` | **Proven** (handshake) |
 | Verified-PINNED mutual agreement | Tamarin `mutual_agreement` | **Proven** (handshake; TOFU excluded by design) |
 | Honest deniable + verified runs complete | `hs_executable`, `verified_executable` | **Proven** (exists-trace sanity) |
-| Ratchet message secrecy / FS / PQ-PCS after rekey | Tamarin (`model/ratchet.spthy`) | **In progress** — modelled line-for-line; proofs diverge (2026-12-18 spike: default/`--bound`/`--auto-sources` and static-chain/minimal variants all timeout, even single-pair exists-trace — blocker is Recv/DH unification inside the hashed key term, see `model/README.md`); covered today by 132 tests, KAT vectors, fuzz |
+| Ratchet message secrecy / FS / PQ-PCS after rekey | Tamarin (`model/ratchet.spthy`) | **In progress** — modelled line-for-line; proofs diverge (2026-12-18 spike: default/`--bound`/`--auto-sources` and static-chain/minimal variants all timeout, even single-pair exists-trace — blocker is Recv/DH unification inside the hashed key term, see `model/README.md`); covered today by 137 tests, KAT vectors, fuzz |
 | Deniability | `docs/deniability.md` + frame tripwire test | Classical argument documented; observational-equivalence proof **not claimed** |
 | Deniable-responder KCI | — | **False by construction** (anyone can encapsulate to B); deliberately no lemma |
 | TreeKEM PCS / fork / gap / replay | Tests | Chaos-tested, not machine-proved |

@@ -10,7 +10,7 @@ Serverless P2P terminal messenger over Tor / I2P / Nym with 2,048-byte fixed fra
 cargo run --locked --bin null -- --peer loopback
 ```
 
-Landing page: <https://ghassan-gaidi.github.io/Null/> (0 bytes of JS, 0 third-party requests; URL is case-sensitive). Implemented and verified here: 132 tests green, `clippy -D warnings` clean, reproducible builds verified bit-identical, and live two-process chats over real sockets.
+Landing page: <https://ghassan-gaidi.github.io/Null/> (0 bytes of JS, 0 third-party requests; URL is case-sensitive). Implemented and verified here: 137 tests green, `clippy -D warnings` clean, reproducible builds verified bit-identical, and live two-process chats over real sockets.
 
 ---
 
@@ -128,16 +128,19 @@ Null is designed to resist:
   combined with an ML-KEM-1024 encapsulation to the peer's long-term key.
 - **Three ratchets, every session**:
   - *ECDH ratchet* — fresh X25519 ephemeral per message (rotate-before-send,
-    so both sides always agree on `DH`).
+    with an `ecdh_hint` and bounded local-ephemeral history so crossed /
+    simultaneous sends still agree on `DH`).
   - *Kyber ratchet* — re-encapsulation to the peer's long-term ek every
     50 messages or 7 days; the fresh secret is mixed into the root key.
-  - *Symmetric ratchet* — HKDF-SHA384 chain advanced per message.
+    Rekey envelopes are authenticated under the pre-rekey root.
+  - *Symmetric ratchet* — direction-separated HKDF-SHA384 chains advanced
+    per message (send and receive cannot desync each other).
 - **Messages**: ChaCha20-Poly1305, counter nonce, associated data binding
   sender/receiver identities + protocol version.
 - **Forward secrecy + PCS**: one-way chain evolution; classical healing after
   1 message, quantum healing at the next Kyber rekey.
 - **Out-of-order delivery**: skipped chain-key cache (window 200, wiped on
-  drop); replays and oversized gaps rejected.
+  drop); replays and oversized gaps rejected before any state mutates.
 - **Rekey loss recovery**: every message carries its PQ generation counter.
   A receiver that missed rekey frames buffers the message, requests a replay,
   and the initiator re-sends retained rekeys — lossless within the retention
@@ -170,7 +173,7 @@ errors, never fake connectivity:
 
 Every network frame is exactly **2048 bytes**
 (`ver ‖ type ‖ counter ‖ len ‖ reserved ‖ payload ‖ random padding`,
-`ver = 0x0002` — any other version is rejected at decode).
+`ver = 0x0003` — any other version is rejected at decode).
 A token bucket (1 frame/2s base, burst 5, uniform 1..3 s jitter) shapes
 sends, and indistinguishable dummy frames provide cover traffic while idle —
 including in live chats.
@@ -291,7 +294,7 @@ state for groups/rosters; explicit keys and paths for updates).
 
 ## Verification
 
-- **132 tests**, all passing: ratchet roundtrips, out-of-order bursts, rekey
+- **137 tests**, all passing: ratchet roundtrips, out-of-order bursts, crossed/simultaneous sends, rekey
   healing at message 51, lossless rekey-loss recovery, handshake codecs +
   fragmentation, TCP end-to-end (deniable *and* verified, incl.
   safety-number agreement), TreeKEM commits/openings/blanks, group

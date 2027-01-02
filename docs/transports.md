@@ -99,7 +99,7 @@ Every frame is exactly **2048 bytes** regardless of content
   is dropped silently — but it is indistinguishable in size, timing, and
   format from real traffic.
 - Frame types: `Data(0x01)`, `Dummy(0x02)`, `Control(0x03)`,
-  `KyberRekey(0x04)`; version must be `0x0002`.
+  `KyberRekey(0x04)`; version must be `0x0003`.
 
 Padded, shaped, cover-traffic framing is enforced by the chat loops in
 `null-cli` (line and TUI) whenever a transport is involved — loopback demo

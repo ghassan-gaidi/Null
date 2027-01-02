@@ -7,7 +7,7 @@ canonical types are in `null-core` (constants) and `null-frame`
 implementations can be audited or re-implemented.
 
 All integers are big-endian unless stated. All length fields are u16 or
-u32 BE as specified. The wire protocol version is `0x0002`
+u32 BE as specified. The wire protocol version is `0x0003`
 (`PROTOCOL_VERSION`). Any frame with a different version is rejected at
 decode — there is no in-band fallback or negotiation.
 
@@ -64,7 +64,7 @@ single-frame blobs remain valid.
 
 ```
 offset  size  field
-0       2     ver            = 0x0002 (any other value: reject)
+0       2     ver            = 0x0003 (any other value: reject)
 2       1     type           = 0x01 Data | 0x02 Dummy | 0x03 Control | 0x04 KyberRekey
 3       8     counter        u64 BE
 11      4     payload_len    u32 BE, ≤ 1984 (MAX_PAYLOAD_SIZE)
@@ -86,12 +86,16 @@ offset  size  field
 ## 4. Encrypted message layout (`EncryptedMessage`)
 
 ```
-counter(8 BE) ‖ kyber_generation(8 BE) ‖ ecdh_pub(32) ‖ ciphertext
+counter(8 BE) ‖ kyber_generation(8 BE) ‖ ecdh_pub(32) ‖ ecdh_hint(32) ‖ ciphertext
 ```
 
-Minimum 48 bytes before payload; decode rejects shorter inputs. `counter`
-and `kyber_generation` are monotonic per session; the generation field is
-what makes lost rekeys detectable (`docs/crypto.md` §4).
+Minimum 80 bytes before payload; decode rejects shorter inputs. `counter`
+is monotonic per direction (separate send/receive chains in v3), and
+`kyber_generation` is monotonic per session; the generation field is what
+makes lost rekeys detectable (`docs/crypto.md` §4). `ecdh_pub` is the
+sender's fresh ephemeral; `ecdh_hint` names the receiver ephemeral pub the
+sender combined with, so the receiver can select the matching local secret
+from its bounded history even after simultaneous sends.
 
 ## 5. Handshake messages
 
@@ -159,15 +163,18 @@ per-frame chunk := tag(1) ‖ frag_idx(1) ‖ frag_total(1) ‖ chunk_bytes
 
 Data frames are never valid in a handshake position; a handshake with a
 data-frame payload is rejected (`handshake_bytes_as_data_rejected`,
-`rekey_ct_as_data_rejected` in the downgrade matrix).
+`rekey_ct_as_data_rejected` in the downgrade matrix). A `KyberRekey` frame
+(`FrameType = 0x04`) carries `tag(16) ‖ ml_kem_ct(1568)`; the tag is
+verified against the receiver's current root before decapsulation/mutation
+(`docs/crypto.md` §3.3).
 
 ## 7. Direction binding (associated data)
 
 The session layer supplies AD for every message AEAD:
 
 - **Onion mode** (`ad_for`): `"{sender_onion}|{receiver_onion}|{version}"`
-  where `version` is the decimal `2` — e.g. `alice|bob|2`.
-- **EK mode** (`ad_for_bytes`, live sessions): `hex(ek_A)|hex(ek_B)|2`,
+  where `version` is the decimal `3` — e.g. `alice|bob|3`.
+- **EK mode** (`ad_for_bytes`, live sessions): `hex(ek_A)|hex(ek_B)|3`,
   built from the long-term Kyber eks — identical on both sides, so either
   peer computes the same bytes, but the payload cannot be replayed into a
   different session or direction.
@@ -198,7 +205,7 @@ message are the whole loss-detection mechanism.
 
 ## 9. Version and downgrade
 
-- Frame `ver != 0x0002` → reject at decode.
+- Frame `ver != 0x0003` → reject at decode.
 - Manifest `version < min_version` → `NullError::Downgrade` (null-update
   layer, `docs/updates.md`).
 - The 10-case downgrade matrix (`crates/null-session/tests/downgrade.rs`)

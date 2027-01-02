@@ -10,7 +10,7 @@ by a gate or explicitly a limitation.
 Null is a **design-confident, formally verified at the establishment
 layer** messenger: the handshake is machine-proven (5/5 Tamarin lemmas,
 CI-enforced); the ratchet phase is modelled but not yet machine-proven
-(132 tests + KATs + fuzz in the meantime); the transport/endpoint story is
+(137 tests + KATs + fuzz in the meantime); the transport/endpoint story is
 engineered and tested but has *not* been hardened by a third-party audit
 or unbounded adversarial review (side-channel exposure has only a local
 dudect measurement, §2; sanitizer fuzzing is bounded campaigns, §2). Use of `--verified` + out-of-band `i=` pinning is the
@@ -44,10 +44,15 @@ proof.
   seconds (7 days), whichever comes first, counted by both sides. Under a
   fully passive adversary this determines how long a captured ciphertext
   stream is safe against a future quantum computer.
-- **Authenticated rekey matters**: rekey ciphertexts are unauthenticated
-  (injection = DoS/desync, never key leakage); the session fails loud
-  (re-handshake demand) via the resync state machine rather than silently
-  diverging or degrading.
+- **Rekey envelopes are authenticated**: each KyberRekey payload is
+  `tag(16) ‖ ct`, tagged under `HKDF(pre-rekey root, "Null-v3.0-rekey-auth")`
+  and verified before decapsulation or any mutation; forgery, tampering,
+  and replay are rejected and the session fails loud (re-handshake demand)
+  via the resync state machine rather than silently diverging. (Two peers
+  initiating a rekey simultaneously can race; that fails loud too.)
+- **Crossed sends are handled**: direction-separated symmetric chains plus
+  bounded local-ephemeral history resolved by each message's `ecdh_hint`
+  let simultaneous sends and late frames decrypt instead of desyncing.
 - **Pinning is the authentication mechanism**: `i=<ml-dsa:fingerprint>`
   in `null://` + out-of-band verification. TOFU accepts any vk and yields
   **no agreement guarantee** — the UI says so, and the Tamarin model

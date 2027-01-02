@@ -1,21 +1,22 @@
 /*
  * Null Triple Ratchet (NTR), ratchet phase — symbolic model (Tamarin 1.12).
  *
- * Assumes a securely established session triple (root, chain, kq) shared
+ * Assumes a securely established session triple (root, chains, kq) shared
  * by exactly two parties — precisely what model/handshake.spthy proves
  * the handshake delivers (root_secrecy + mutual_agreement). This
  * assume-guarantee split keeps automated proving tractable; the shared
- * term shapes (root/chain/kq, rotate-before-send DH, KEM rekey mixing)
- * match crates/null-crypto line for line — see model/README.md.
+ * term shapes match crates/null-crypto line for line — see model/README.md.
  *
- * Covers: per-message ECDH ratchet (rotate-before-send) + symmetric
- * chain, periodic Kyber re-encapsulation, Dolev-Yao network, session and
- * long-term compromise. Abstractions: no counters (replay is
- * availability-only), ideal AEAD/KDF/KEM/signatures-free (deniable core
- * only here; verified sessions converge to the same state shape).
- * KEM uses the same separate kempk/kenc/kdec family as handshake.spthy
- * (never the signing builtin's pk), matching KyberKeypair vs IdentityKey
- * separation in code.
+ * Covers: v3 directional symmetric chains (separate send/recv chains per
+ * party), per-message ECDH ratchet with `ecdh_hint` + local-ephemeral
+ * history lookup, periodic Kyber re-encapsulation with a root-authenticated
+ * envelope, Dolev-Yao network, session and long-term compromise.
+ * Abstractions: no counters (replay is availability-only); `!Eph` history
+ * is unbounded (the code bounds it at MAX_EPH_HISTORY for availability);
+ * ideal AEAD/KDF/KEM/signatures-free (deniable core only here; verified
+ * sessions converge to the same state shape). KEM uses the same separate
+ * kempk/kenc/kdec family as handshake.spthy (never the signing builtin's
+ * pk), matching KyberKeypair vs IdentityKey separation in code.
  *
  * Status: MODELLED, PROOFS IN PROGRESS. The term shapes match code line
  * for line, but automated proving of the stateful chain-update loop
@@ -41,15 +42,18 @@ functions: g/0, kempk/1, kenc/2, kdec/2
 equations: kdec(k, kenc(m, kempk(k))) = m
 
 // Secure session establishment (guaranteed by the handshake theory).
-// Both parties receive the SAME fresh (root, chain, kq); each knows its
-// own ephemeral secret and the peer's public — exactly the post-
-// handshake state in Session::new_from_handshake.
+// Both parties receive the SAME fresh (root, chAB, chBA, kq), with
+// direction-separated chains: A sends on chAB / receives on chBA, B the
+// reverse — exactly the post-handshake state in Session::new_from_handshake.
+// Each side starts with its handshake ephemeral in the local history.
 rule Setup:
-  [ Fr(~root), Fr(~chain), Fr(~kq), Fr(~eA), Fr(~eB), Fr(~sid)
+  [ Fr(~root), Fr(~chAB), Fr(~chBA), Fr(~kq), Fr(~eA), Fr(~eB), Fr(~sid)
   , Fr(~ltkA), Fr(~ltkB) ]
   --[ SetupDone($A, $B) ]->
-  [ StSess($A, $B, ~sid, ~root, ~chain, ~eA, (g ^ ~eB), ~kq)
-  , StSess($B, $A, ~sid, ~root, ~chain, ~eB, (g ^ ~eA), ~kq)
+  [ StSess($A, $B, ~sid, ~root, ~chAB, ~chBA, ~eA, (g ^ ~eB), ~kq)
+  , StSess($B, $A, ~sid, ~root, ~chBA, ~chAB, ~eB, (g ^ ~eA), ~kq)
+  , !Eph($A, ~sid, (g ^ ~eA), ~eA)
+  , !Eph($B, ~sid, (g ^ ~eB), ~eB)
   , !Ltk($A, ~ltkA), !Ek($A, kempk(~ltkA))
   , !Ltk($B, ~ltkB), !Ek($B, kempk(~ltkB))
   , Out(kempk(~ltkA)), Out(kempk(~ltkB)) ]
@@ -62,43 +66,66 @@ rule Reveal_ltk:
 // Full session-state compromise; state persists (real compromise does
 // not stop the session, and later healing must still be provable).
 rule Reveal_session:
-  [ StSess($M, $P, sid, root, chain, ephO, ephP, kq) ]
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq) ]
   --[ RevealSess($M, sid) ]->
-  [ StSess($M, $P, sid, root, chain, ephO, ephP, kq)
-  , Out(<root, chain, ephO, kq>) ]
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq)
+  , Out(<root, chS, chR, ephO, kq>) ]
 
-// Send: rotate-before-send. Fresh ephemeral FIRST, so the DH term the
-// sender computes, (peerPub ^ ephNew), equals what the receiver computes,
-// (newPub ^ ephOwn), by the DH equation — exactly the code's argument.
+// Local ephemeral history is part of session state; reveal it separately
+// (over-approximates compromise: adversary may reveal old ephemerals at
+// any time, without assuming full session compromise).
+rule Reveal_eph:
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq)
+  , !Eph($M, sid, pub, eph) ]
+  --[ EphemeralReveal($M, sid) ]->
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq)
+  , Out(eph) ]
+
+// Send: rotate-before-send. Fresh ephemeral FIRST; the DH term
+// (peerPub ^ ephNew) equals receiver's (localSecret ^ senderPub) by the
+// DH equation. `ephP` is sent as `ecdh_hint` so the receiver can pick the
+// matching local secret from its history. Only the send chain advances.
 rule Send:
-  [ StSess($M, $P, sid, root, chain, ephO, ephP, kq), Fr(~ephN) ]
-  --[ SendMsg($M, $P, sid, h(<root, chain, (ephP ^ ~ephN), kq, 'msg'>)) ]->
-  [ StSess($M, $P, sid, root, h(<chain, 'chain'>), ~ephN, ephP, kq)
-  , Out(<'msg', (g ^ ~ephN),
-      senc(h(<root, chain, (ephP ^ ~ephN), kq, 'msg'>), 'payload')>) ]
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq), Fr(~ephN) ]
+  --[ SendMsg($M, $P, sid, h(<root, chS, (ephP ^ ~ephN), kq, 'msg'>)) ]->
+  [ StSess($M, $P, sid, root, h(<chS, 'chain'>), chR, ~ephN, ephP, kq)
+  , !Eph($M, sid, (g ^ ~ephN), ~ephN)
+  , Out(<'msg', (g ^ ~ephN), ephP,
+      senc(h(<root, chS, (ephP ^ ~ephN), kq, 'msg'>), 'payload')>) ]
 
-// Recv: adopt the sender's new pub BEFORE deriving (code order), advance.
+// Recv: resolve `hint` against the local ephemeral history, derive with
+// the matching secret, adopt the sender's new pub, advance the receive
+// chain. Crossed/simultaneous sends decrypt because old local secrets
+// remain in `!Eph` (code bounds this at MAX_EPH_HISTORY).
 rule Recv:
-  [ StSess($M, $P, sid, root, chain, ephO, ephP, kq)
-  , In(<'msg', exn, senc(h(<root, chain, (exn ^ ephO), kq, 'msg'>), pl)>) ]
-  --[ RecvMsg($M, $P, sid, h(<root, chain, (exn ^ ephO), kq, 'msg'>)) ]->
-  [ StSess($M, $P, sid, root, h(<chain, 'chain'>), ephO, exn, kq) ]
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq)
+  , !Eph($M, sid, hint, local)
+  , In(<'msg', exn, hint,
+      senc(h(<root, chR, (local ^ exn), kq, 'msg'>), pl)>) ]
+  --[ RecvMsg($M, $P, sid, h(<root, chR, (local ^ exn), kq, 'msg'>)) ]->
+  [ StSess($M, $P, sid, root, chS, h(<chR, 'chain'>), ephO, exn, kq) ]
 
 // Rekey by encapsulation (either party may encapsulate to the peer's
 // directory ek — mirrors kyber_rekey_initiate targeting peer_kyber_ek).
+// The envelope carries an authenticity tag under the pre-rekey root; the
+// receiver only accepts a matching tag (replay of an old tag fails once
+// the root has advanced). Both chains are untouched.
 rule Rekey_encap:
-  [ StSess($M, $P, sid, root, chain, ephO, ephP, kq), !Ek($P, ekP), Fr(~kq2) ]
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq), !Ek($P, ekP), Fr(~kq2) ]
   --[ RekeyBy($M, sid) ]->
-  [ StSess($M, $P, sid, h(<root, ~kq2, 'rekey'>), chain, ephO, ephP, ~kq2)
-  , Out(<'rekey', kenc(~kq2, ekP)>) ]
+  [ StSess($M, $P, sid, h(<root, ~kq2, 'rekey'>), chS, chR, ephO, ephP, ~kq2)
+  , Out(<'rekey', h(<root, 'rekey-auth', kenc(~kq2, ekP)>), kenc(~kq2, ekP)>) ]
 
 // Rekey by decapsulation (mirrors kyber_rekey_receive; long-term pair is
-// stable, healing comes from the fresh k_new — also as in code).
+// stable, healing comes from the fresh k_new — also as in code). The tag
+// is checked against the current root before mixing.
 rule Rekey_decap:
-  [ StSess($M, $P, sid, root, chain, ephO, ephP, kq)
-  , !Ltk($M, ltkM), In(<'rekey', kenc(kq2, kempk(ltkM))>) ]
+  [ StSess($M, $P, sid, root, chS, chR, ephO, ephP, kq)
+  , !Ltk($M, ltkM)
+  , In(<'rekey', h(<root, 'rekey-auth', kenc(kq2, kempk(ltkM))>),
+      kenc(kq2, kempk(ltkM))>) ]
   --[ RekeyBy($M, sid) ]->
-  [ StSess($M, $P, sid, h(<root, kq2, 'rekey'>), chain, ephO, ephP, kq2) ]
+  [ StSess($M, $P, sid, h(<root, kq2, 'rekey'>), chS, chR, ephO, ephP, kq2) ]
 
 // ---------------------------------------------------------------- lemmas
 
@@ -107,6 +134,14 @@ lemma executable: exists-trace
   "Ex A B s mk1 mk2 #i #j #k #l.
        SendMsg(A,B,s,mk1) @ #i & RecvMsg(B,A,s,mk1) @ #j
      & SendMsg(B,A,s,mk2) @ #k & RecvMsg(A,B,s,mk2) @ #l"
+
+// Sanity: crossed sends both complete (the v3 fix) — A's and B's first
+// messages are sent before either is received.
+lemma crossed_sends_executable: exists-trace
+  "Ex A B s mkA mkB #i #j #k #l.
+       SendMsg(A,B,s,mkA) @ #i & SendMsg(B,A,s,mkB) @ #j
+     & #i < #l & #j < #k
+     & RecvMsg(B,A,s,mkA) @ #k & RecvMsg(A,B,s,mkB) @ #l"
 
 // Sanity: a rekey heals and post-rekey traffic flows (exercises both
 // rekey rules plus the chain continuity the PCS lemma depends on).

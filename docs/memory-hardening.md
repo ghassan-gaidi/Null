@@ -12,7 +12,8 @@ grasp when a machine (or its owner) is compromised. Implementation:
   (root/chain/message keys) are derived on the stack where possible and
   wiped when the frame is done (`perf(crypto)`: ratchet keys on the
   stack, no-op Drop removed).
-- The skipped-sign chain-key cache (`MAX_SKIP = 200`) and retained rekeys
+- The skipped-sign chain-key cache (`MAX_SKIP = 200`), bounded local
+  ephemeral history (`MAX_EPH_HISTORY = 200`), and retained rekeys
   (`RETAINED_REKEYS = 8`) live in RAM and are wiped on drop.
 
 ## 2. Kernel-backed protections (Linux-first)

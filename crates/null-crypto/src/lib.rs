@@ -9,7 +9,7 @@
 //! - Quantum PCS after Kyber re-encap (≤50 msgs / 7 days).
 //! - Forward secrecy via one-way chain evolution.
 
-use chacha20poly1305::{AeadInPlace, ChaCha20Poly1305, Key, KeyInit, Nonce};
+use chacha20poly1305::{AeadInPlace, ChaCha20Poly1305, Key, KeyInit, Nonce, Tag};
 use hkdf::Hkdf;
 use null_core::{NullError, Result, KYBER_REKEY_INTERVAL_MSGS, KYBER_REKEY_INTERVAL_SECS};
 use rand::rngs::OsRng;
@@ -691,6 +691,7 @@ impl HandshakeInitiator {
             self.k_kyber,
             self.own_kyber,
             resp.kyber_ek.clone(),
+            true,
         ))
     }
 
@@ -831,6 +832,7 @@ fn respond_inner(
         k_kyber.clone(),
         kyber_longterm.clone(),
         init.kyber_ek.clone(),
+        false,
     );
     Ok((resp, session, k_kyber))
 }
@@ -849,7 +851,10 @@ struct SessionSecrets {
     #[zeroize(skip)]
     msgs_since_kyber: u64,
     root_key: [u8; 48],
-    chain_key: [u8; 48],
+    /// Separate per-direction symmetric chains (v3): sending and receiving
+    /// no longer share one chain, so simultaneous sends cannot desync them.
+    send_chain: [u8; 48],
+    recv_chain: [u8; 48],
     #[zeroize(skip)]
     ecdh_secret: EphemeralKeyPlaceholder,
     kyber_shared: Vec<u8>,
@@ -869,7 +874,12 @@ impl Zeroize for EphemeralKeyPlaceholder {
 
 pub struct Session {
     secrets: SessionSecrets,
+    /// Current local X25519 ephemeral; rotated on every send.
     ecdh_ratchet: EphemeralKey,
+    /// Previous local ephemerals (bounded). A sender names the local pub
+    /// it combined with via `ecdh_hint`; retaining recent secrets lets a
+    /// receiver catch up after crossed/simultaneous sends or late frames.
+    eph_history: std::collections::VecDeque<EphemeralKey>,
     peer_ecdh_pub: Option<[u8; 32]>,
     /// Own long-term Kyber pair (stable for the session lifetime; the peer
     /// re-encapsulates to its ek on every PQ rekey, §4.2).
@@ -894,8 +904,14 @@ pub struct Session {
 /// Max forward jump / cached keys for out-of-order frames.
 pub const MAX_SKIP: u64 = 200;
 
+/// Max previous local ECDH ephemerals retained for receive-side catch-up.
+pub const MAX_EPH_HISTORY: usize = 200;
+
 /// How many initiated rekeys are retained for loss recovery.
 pub const RETAINED_REKEYS: usize = 8;
+
+/// Authenticity tag prefix on every KyberRekey payload.
+const REKEY_TAG_LEN: usize = 16;
 
 impl Drop for Session {
     fn drop(&mut self) {
@@ -903,6 +919,7 @@ impl Drop for Session {
             k.zeroize();
         }
         self.skipped.clear();
+        self.eph_history.clear();
         for (_, _, k) in self.retained_rekeys.iter_mut() {
             k.zeroize();
         }
@@ -911,8 +928,25 @@ impl Drop for Session {
 }
 
 impl Session {
-    /// Build from handshake material: deterministic chain from root so both
-    /// peers converge; ECDH ratchet seeded with handshake ephemeral.
+    /// Direction-separated chains from the shared root, so the initiator's
+    /// send chain equals the responder's receive chain and vice versa.
+    fn init_chains(root: &[u8; 48], is_initiator: bool) -> ([u8; 48], [u8; 48]) {
+        let (send_label, recv_label): (&[u8], &[u8]) = if is_initiator {
+            (b"Null-v3.0-chain-init-a2b", b"Null-v3.0-chain-init-b2a")
+        } else {
+            (b"Null-v3.0-chain-init-b2a", b"Null-v3.0-chain-init-a2b")
+        };
+        let mut send = [0u8; 48];
+        send.copy_from_slice(&hkdf_sha384(root, &[0u8; 48], send_label, 48));
+        let mut recv = [0u8; 48];
+        recv.copy_from_slice(&hkdf_sha384(root, &[0u8; 48], recv_label, 48));
+        (send, recv)
+    }
+
+    /// Build from handshake material: deterministic directional chains from
+    /// root so both peers converge; ECDH ratchet seeded with handshake
+    /// ephemeral.
+    #[allow(clippy::too_many_arguments)]
     pub fn new_from_handshake(
         root: [u8; 48],
         our_ephemeral: EphemeralKey,
@@ -920,23 +954,24 @@ impl Session {
         kyber_shared: Vec<u8>,
         kyber_longterm: KyberKeypair,
         peer_kyber_ek: Vec<u8>,
+        is_initiator: bool,
     ) -> Self {
-        let chain = hkdf_sha384(&root, &[0u8; 48], b"Null-v2.0-chain-init", 48);
-        let mut c = [0u8; 48];
-        c.copy_from_slice(&chain);
+        let (send_chain, recv_chain) = Self::init_chains(&root, is_initiator);
         Self {
             secrets: SessionSecrets {
                 send_counter: 0,
                 recv_counter: 0,
                 msgs_since_kyber: 0,
                 root_key: root,
-                chain_key: c,
+                send_chain,
+                recv_chain,
                 ecdh_secret: EphemeralKeyPlaceholder {
                     secret_bytes: [0u8; 32],
                 },
                 kyber_shared,
             },
             ecdh_ratchet: our_ephemeral,
+            eph_history: std::collections::VecDeque::new(),
             peer_ecdh_pub: Some(peer_pub),
             kyber_longterm,
             peer_kyber_ek,
@@ -951,9 +986,7 @@ impl Session {
     /// Legacy constructor (tests / group contexts without handshake pubs).
     /// Peer's ek defaults to our own so self-rekey roundtrips work.
     pub fn new_from_root(root: [u8; 48]) -> Self {
-        let chain = hkdf_sha384(&root, &[0u8; 48], b"Null-v2.0-chain-init", 48);
-        let mut c = [0u8; 48];
-        c.copy_from_slice(&chain);
+        let (send_chain, recv_chain) = Self::init_chains(&root, true);
         let kp = KyberKeypair::generate();
         let peer_ek = kp.ek_bytes();
         Self {
@@ -962,13 +995,15 @@ impl Session {
                 recv_counter: 0,
                 msgs_since_kyber: 0,
                 root_key: root,
-                chain_key: c,
+                send_chain,
+                recv_chain,
                 ecdh_secret: EphemeralKeyPlaceholder {
                     secret_bytes: [0u8; 32],
                 },
                 kyber_shared: vec![0u8; 32],
             },
             ecdh_ratchet: EphemeralKey::generate(),
+            eph_history: std::collections::VecDeque::new(),
             peer_ecdh_pub: None,
             kyber_longterm: kp,
             peer_kyber_ek: peer_ek,
@@ -1016,15 +1051,60 @@ impl Session {
             || self.last_kyber_rekey.elapsed() >= Duration::from_secs(KYBER_REKEY_INTERVAL_SECS)
     }
 
+    /// Authenticity tag over a rekey ciphertext, keyed by the root *before*
+    /// the rekey is mixed. Both peers hold that root when the frame arrives.
+    fn rekey_auth_tag(root: &[u8; 48], ct: &[u8]) -> Result<[u8; 16]> {
+        let mut key = [0u8; 32];
+        hkdf_sha384_into(root, &[0u8; 48], b"Null-v3.0-rekey-auth", &mut key);
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&key));
+        let mut empty: [u8; 0] = [];
+        let tag = cipher.encrypt_in_place_detached(&Self::nonce_for(0), ct, &mut empty);
+        key.zeroize();
+        let tag = tag.map_err(|e| NullError::Crypto(format!("rekey tag: {e}")))?;
+        let mut out = [0u8; 16];
+        out.copy_from_slice(&tag);
+        Ok(out)
+    }
+
+    /// Verify a rekey envelope against our current root before touching
+    /// state. Rejects forged, tampered, or replayed rekeys.
+    fn verify_rekey_tag(&self, ct: &[u8], tag: &[u8]) -> Result<()> {
+        if tag.len() != REKEY_TAG_LEN {
+            return Err(NullError::Crypto("malformed rekey tag".into()));
+        }
+        let mut key = [0u8; 32];
+        hkdf_sha384_into(
+            &self.secrets.root_key,
+            &[0u8; 48],
+            b"Null-v3.0-rekey-auth",
+            &mut key,
+        );
+        let cipher = ChaCha20Poly1305::new(Key::from_slice(&key));
+        let mut empty: [u8; 0] = [];
+        let res = cipher.decrypt_in_place_detached(
+            &Self::nonce_for(0),
+            ct,
+            &mut empty,
+            Tag::from_slice(tag),
+        );
+        key.zeroize();
+        res.map_err(|_| NullError::Crypto("rekey authentication failed".into()))
+    }
+
     /// Periodic Kyber re-encapsulation sub-ratchet (§4.2 steps 1-5).
     /// Encapsulates to the peer's long-term ek stored at handshake time.
-    /// Returns the `ct` blob to transmit alongside the next message.
-    /// The event is retained (bounded) for REKEY_REQUEST replays.
+    /// Returns the authenticated `tag ‖ ct` blob to transmit alongside the
+    /// next message. The event is retained (bounded) for REKEY_REQUEST
+    /// replays.
     pub fn kyber_rekey_initiate(&mut self) -> Result<Vec<u8>> {
         let (ct, k_new) = kyber_encap_to(&self.peer_kyber_ek.clone())?;
+        let tag = Self::rekey_auth_tag(&self.secrets.root_key, &ct)?;
+        let mut blob = Vec::with_capacity(REKEY_TAG_LEN + ct.len());
+        blob.extend_from_slice(&tag);
+        blob.extend_from_slice(&ct);
         self.mix_kyber_shared(&k_new);
         self.retained_rekeys
-            .push_back((self.kyber_generation, ct.clone(), k_new));
+            .push_back((self.kyber_generation, blob.clone(), k_new));
         while self.retained_rekeys.len() > RETAINED_REKEYS {
             if let Some((_, _, mut k)) = self.retained_rekeys.pop_front() {
                 k.zeroize();
@@ -1032,14 +1112,20 @@ impl Session {
         }
         self.secrets.msgs_since_kyber = 0;
         self.last_kyber_rekey = Instant::now();
-        Ok(ct)
+        Ok(blob)
     }
 
-    /// Decapsulate a peer rekey with our long-term dk. The long-term pair
-    /// is stable: quantum PCS comes from mixing fresh `k_new` into the root,
-    /// not from rotating the decap key (whose replacement the peer could
-    /// not know without an extra advertisement roundtrip).
-    pub fn kyber_rekey_receive(&mut self, ct: &[u8]) -> Result<()> {
+    /// Verify and decapsulate a peer rekey with our long-term dk. The
+    /// long-term pair is stable: quantum PCS comes from mixing fresh
+    /// `k_new` into the root, not from rotating the decap key (whose
+    /// replacement the peer could not know without an extra advertisement
+    /// roundtrip). Authentication happens before any state mutation.
+    pub fn kyber_rekey_receive(&mut self, blob: &[u8]) -> Result<()> {
+        if blob.len() <= REKEY_TAG_LEN {
+            return Err(NullError::Crypto("rekey envelope too short".into()));
+        }
+        let (tag, ct) = blob.split_at(REKEY_TAG_LEN);
+        self.verify_rekey_tag(ct, tag)?;
         let k_new = self.kyber_longterm.decapsulate(ct)?;
         self.mix_kyber_shared(&k_new);
         self.secrets.msgs_since_kyber = 0;
@@ -1077,15 +1163,22 @@ impl Session {
         }
     }
 
-    fn message_key(&self, counter: u64) -> Result<[u8; 32]> {
-        let ecdh = self.ecdh_shared_or_zero()?;
-        Ok(Self::message_key_raw(
-            &self.secrets.root_key,
-            &self.secrets.chain_key,
-            counter,
-            &ecdh,
-            &self.secrets.kyber_shared,
-        ))
+    /// Rotate to a fresh local ephemeral, retaining the old one in the
+    /// bounded history so a peer frame that targeted it can still decrypt.
+    fn rotate_ecdh(&mut self) {
+        let old = std::mem::replace(&mut self.ecdh_ratchet, EphemeralKey::generate());
+        self.eph_history.push_back(old);
+        while self.eph_history.len() > MAX_EPH_HISTORY {
+            self.eph_history.pop_front();
+        }
+    }
+
+    fn local_ephemeral_for(&self, hint: &[u8; 32]) -> Option<&EphemeralKey> {
+        if self.ecdh_ratchet.public_bytes() == *hint {
+            Some(&self.ecdh_ratchet)
+        } else {
+            self.eph_history.iter().find(|k| k.public_bytes() == *hint)
+        }
     }
 
     fn message_key_raw(
@@ -1110,7 +1203,7 @@ impl Session {
             let end = FIXED + kyber_shared.len();
             ikm[FIXED..end].copy_from_slice(kyber_shared);
             let mut k = [0u8; 32];
-            hkdf_sha384_into(&ikm[..end], &[0u8; 48], b"Null-v2.0-message-key", &mut k);
+            hkdf_sha384_into(&ikm[..end], &[0u8; 48], b"Null-v3.0-message-key", &mut k);
             k
         } else {
             let mut ikm = Vec::with_capacity(FIXED + kyber_shared.len());
@@ -1120,20 +1213,15 @@ impl Session {
             ikm.extend_from_slice(ecdh);
             ikm.extend_from_slice(kyber_shared);
             let mut k = [0u8; 32];
-            hkdf_sha384_into(&ikm, &[0u8; 48], b"Null-v2.0-message-key", &mut k);
+            hkdf_sha384_into(&ikm, &[0u8; 48], b"Null-v3.0-message-key", &mut k);
             k
         }
     }
 
-    fn advance_chain(&mut self) {
+    fn chain_step(chain: &[u8; 48]) -> [u8; 48] {
         let mut next = [0u8; 48];
-        hkdf_sha384_into(
-            &self.secrets.chain_key,
-            &[0u8; 48],
-            b"Null-v2.0-chain-step",
-            &mut next,
-        );
-        self.secrets.chain_key = next;
+        hkdf_sha384_into(chain, &[0u8; 48], b"Null-v3.0-chain-step", &mut next);
+        next
     }
 
     fn nonce_for(counter: u64) -> Nonce {
@@ -1142,18 +1230,26 @@ impl Session {
         *Nonce::from_slice(&n)
     }
 
-    /// Encrypt plaintext; advances symmetric + ECDH ratchet every message.
-    /// `ad` binds sender/recipient onion + counter + version (§4.2 AD).
+    /// Encrypt plaintext; advances the send chain + ECDH ratchet every
+    /// message. `ad` binds sender/recipient onion + counter + version.
     ///
-    /// Rotate-before-send: fresh ephemeral is generated FIRST so the DH
-    /// contribution `DH(new_secret, peer_pub)` matches what the receiver
-    /// computes as `DH(own_secret, new_pub)`. The new pub is sent on-wire.
-    /// The current PQ generation rides along for loss detection.
+    /// Rotate-before-send: fresh ephemeral FIRST; the DH contribution is
+    /// `DH(new_secret, peer_ecdh_pub)`. `ecdh_hint` names that peer pub so
+    /// the receiver can pick the matching local secret from its history,
+    /// even if it rotated since (crossed/simultaneous sends). The current
+    /// PQ generation rides along for loss detection.
     pub fn encrypt(&mut self, plaintext: &[u8], ad: &[u8]) -> Result<EncryptedMessage> {
         // ECDH ratchet: fresh ephemeral for every message (classical PCS).
-        self.ecdh_ratchet = EphemeralKey::generate();
+        self.rotate_ecdh();
         let counter = self.secrets.send_counter;
-        let mut mk = self.message_key(counter)?;
+        let ecdh = self.ecdh_shared_or_zero()?;
+        let mut mk = Self::message_key_raw(
+            &self.secrets.root_key,
+            &self.secrets.send_chain,
+            counter,
+            &ecdh,
+            &self.secrets.kyber_shared,
+        );
         let cipher = ChaCha20Poly1305::new(Key::from_slice(&mk));
         let nonce = Self::nonce_for(counter);
         let mut buf = plaintext.to_vec();
@@ -1164,29 +1260,31 @@ impl Session {
             counter,
             kyber_gen: self.kyber_generation,
             ecdh_pub: self.ecdh_ratchet.public_bytes(),
+            ecdh_hint: self.peer_ecdh_pub.unwrap_or([0u8; 32]),
             ciphertext: buf,
         };
-        // Symmetric ratchet forward + counters.
-        self.advance_chain();
+        // Send chain forward + counters.
+        self.secrets.send_chain = Self::chain_step(&self.secrets.send_chain);
         self.secrets.send_counter += 1;
         self.secrets.msgs_since_kyber += 1;
         mk.zeroize();
         Ok(msg)
     }
 
-    /// Decrypt with out-of-order tolerance (Signal-style skipped keys).
+    /// Decrypt with out-of-order tolerance (skipped keys) and receive-side
+    /// ECDH catch-up.
     ///
-    /// The chain is pure-symmetric so a late frame's chain key can be served
-    /// from the cache filled when jumping over it; the DH contribution is
-    /// recomputed from the frame's own ecdh pub. Late frames therefore
-    /// decrypt only if we have not rotated our ECDH secret since (i.e. we
-    /// have not sent anything after the jump) — documented limitation of
-    /// per-message DH rotation.
+    /// The receive chain is direction-separated and pure-symmetric, so a
+    /// late frame's chain key can be served from `skipped`; the DH term is
+    /// recomputed as `DH(local_secret_named_by_hint, msg.ecdh_pub)` from the
+    /// current ephemeral or bounded history. Crossed/simultaneous sends
+    /// therefore decrypt instead of desynchronizing.
     ///
-    /// PQ generation is checked BEFORE any state mutates: a newer generation
-    /// means we lost rekey frames ([`NullError::MissedRekey`], request a
-    /// replay and retry later); an older one means the peer is behind
-    /// ([`NullError::PeerBehind`], push our retained rekeys to them).
+    /// All checks and derivations happen BEFORE any state mutation: forged
+    /// frames cannot consume counters/skipped keys, and a newer PQ
+    /// generation yields [`NullError::MissedRekey`] (buffer + request
+    /// replay); an older one yields [`NullError::PeerBehind`] (push retained
+    /// rekeys).
     pub fn decrypt(&mut self, msg: &EncryptedMessage, ad: &[u8]) -> Result<Vec<u8>> {
         if msg.kyber_gen > self.kyber_generation {
             return Err(NullError::MissedRekey {
@@ -1200,35 +1298,33 @@ impl Session {
                 want: msg.kyber_gen,
             });
         }
-        // ECDH ratchet: validate the sender's pub by deriving FIRST, and
-        // only adopt it into our ratchet state after a successful decrypt.
-        // (Adopting before validating would let one degenerate message
-        // poison all future sends/decrypts until the next good message.)
-        // DH equality still holds: DH(own_secret, new_pub) equals what the
-        // sender computed as DH(new_secret, our_pub).
-        let ecdh = self.ecdh_ratchet.diffie_hellman(&msg.ecdh_pub)?;
-        let chain_for_msg = if msg.counter < self.secrets.recv_counter {
-            self.skipped
-                .remove(&msg.counter)
+        // Validate/resolve the receive-chain counter WITHOUT mutating
+        // session state (forged frames must not consume anything).
+        let from_cache = msg.counter < self.secrets.recv_counter;
+        let chain_for_msg = if from_cache {
+            *self
+                .skipped
+                .get(&msg.counter)
                 .ok_or_else(|| NullError::Crypto("duplicate or expired message counter".into()))?
         } else {
-            if msg.counter - self.secrets.recv_counter > MAX_SKIP {
+            let gap = msg.counter - self.secrets.recv_counter;
+            if gap > MAX_SKIP {
                 return Err(NullError::Crypto("counter gap exceeds skip window".into()));
             }
-            while self.secrets.recv_counter < msg.counter {
-                if self.skipped.len() >= MAX_SKIP as usize {
-                    return Err(NullError::Crypto("skipped-key cache full".into()));
-                }
-                self.skipped
-                    .insert(self.secrets.recv_counter, self.secrets.chain_key);
-                self.advance_chain();
-                self.secrets.recv_counter += 1;
+            if self.skipped.len() + gap as usize > MAX_SKIP as usize {
+                return Err(NullError::Crypto("skipped-key cache full".into()));
             }
-            let c = self.secrets.chain_key;
-            self.advance_chain();
-            self.secrets.recv_counter = msg.counter + 1;
+            let mut c = self.secrets.recv_chain;
+            for _ in 0..gap {
+                c = Self::chain_step(&c);
+            }
             c
         };
+        // ECDH catch-up: sender names which of our ephemerals it used.
+        let local_eph = self
+            .local_ephemeral_for(&msg.ecdh_hint)
+            .ok_or_else(|| NullError::Crypto("unknown ECDH ephemeral hint".into()))?;
+        let ecdh = local_eph.diffie_hellman(&msg.ecdh_pub)?;
         let mut mk = Self::message_key_raw(
             &self.secrets.root_key,
             &chain_for_msg,
@@ -1239,12 +1335,27 @@ impl Session {
         let cipher = ChaCha20Poly1305::new(Key::from_slice(&mk));
         let nonce = Self::nonce_for(msg.counter);
         let mut buf = msg.ciphertext.clone();
-        cipher
-            .decrypt_in_place(&nonce, ad, &mut buf)
-            .map_err(|e| NullError::Crypto(format!("aead decrypt: {e}")))?;
+        let res = cipher.decrypt_in_place(&nonce, ad, &mut buf);
+        mk.zeroize();
+        if let Err(e) = res {
+            buf.zeroize();
+            return Err(NullError::Crypto(format!("aead decrypt: {e}")));
+        }
+        // AEAD verified — commit the ratchet advance now.
+        if from_cache {
+            self.skipped.remove(&msg.counter);
+        } else {
+            while self.secrets.recv_counter < msg.counter {
+                self.skipped
+                    .insert(self.secrets.recv_counter, self.secrets.recv_chain);
+                self.secrets.recv_chain = Self::chain_step(&self.secrets.recv_chain);
+                self.secrets.recv_counter += 1;
+            }
+            self.secrets.recv_chain = Self::chain_step(&self.secrets.recv_chain);
+            self.secrets.recv_counter = msg.counter + 1;
+        }
         self.peer_ecdh_pub = Some(msg.ecdh_pub);
         self.secrets.msgs_since_kyber += 1;
-        mk.zeroize();
         Ok(buf)
     }
 
@@ -1255,28 +1366,35 @@ impl Session {
 
 /// Wire form of one ratchet message (embedded in a 2048B frame).
 ///
-/// Encoding: `counter(8 BE) ‖ kyber_gen(8 BE) ‖ ecdh_pub(32) ‖ ciphertext`.
-/// Decoding rejects trailing garbage so frame-padding bugs surface loudly.
+/// Encoding: `counter(8 BE) ‖ kyber_gen(8 BE) ‖ ecdh_pub(32) ‖
+/// ecdh_hint(32) ‖ ciphertext`. Decoding rejects trailing garbage so
+/// frame-padding bugs surface loudly.
 #[derive(Debug, Clone)]
 pub struct EncryptedMessage {
     pub counter: u64,
     pub kyber_gen: u64,
     pub ecdh_pub: [u8; 32],
+    /// The receiver ephemeral pub the sender combined with for its DH term.
+    pub ecdh_hint: [u8; 32],
     pub ciphertext: Vec<u8>,
 }
 
+/// Fixed header length of [`EncryptedMessage`] before ciphertext.
+pub const MESSAGE_HEADER_LEN: usize = 80;
+
 impl EncryptedMessage {
     pub fn encode(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(48 + self.ciphertext.len());
+        let mut out = Vec::with_capacity(MESSAGE_HEADER_LEN + self.ciphertext.len());
         out.extend_from_slice(&self.counter.to_be_bytes());
         out.extend_from_slice(&self.kyber_gen.to_be_bytes());
         out.extend_from_slice(&self.ecdh_pub);
+        out.extend_from_slice(&self.ecdh_hint);
         out.extend_from_slice(&self.ciphertext);
         out
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self> {
-        if bytes.len() < 48 {
+        if bytes.len() < MESSAGE_HEADER_LEN {
             return Err(NullError::Crypto(format!(
                 "ratchet message too short: {}",
                 bytes.len()
@@ -1286,11 +1404,14 @@ impl EncryptedMessage {
         let kyber_gen = u64::from_be_bytes(bytes[8..16].try_into().unwrap());
         let mut ecdh_pub = [0u8; 32];
         ecdh_pub.copy_from_slice(&bytes[16..48]);
+        let mut ecdh_hint = [0u8; 32];
+        ecdh_hint.copy_from_slice(&bytes[48..80]);
         Ok(Self {
             counter,
             kyber_gen,
             ecdh_pub,
-            ciphertext: bytes[48..].to_vec(),
+            ecdh_hint,
+            ciphertext: bytes[80..].to_vec(),
         })
     }
 }
@@ -1528,13 +1649,12 @@ mod tests {
 
     #[test]
     fn kyber_rekey_mixes_root() {
-        let root = [7u8; 48];
-        let (mut a, mut _b) = Session::new_deterministic_for_test(root);
+        let (mut a, mut b) = pair();
         let before = a.secrets.root_key;
-        // new_from_root points peer_ek at our own ek: self-rekey roundtrips.
-        let ct = a.kyber_rekey_initiate().unwrap();
-        a.kyber_rekey_receive(&ct).unwrap();
+        let blob = a.kyber_rekey_initiate().unwrap();
         assert_ne!(before, a.secrets.root_key);
+        b.kyber_rekey_receive(&blob).unwrap();
+        assert_eq!(a.secrets.root_key, b.secrets.root_key);
     }
 
     #[test]
@@ -1569,14 +1689,16 @@ mod tests {
             counter: 42,
             kyber_gen: 7,
             ecdh_pub: [9u8; 32],
+            ecdh_hint: [8u8; 32],
             ciphertext: b"ciphertext-bytes".to_vec(),
         };
         let bytes = m.encode();
-        assert_eq!(bytes.len(), 48 + b"ciphertext-bytes".len());
+        assert_eq!(bytes.len(), MESSAGE_HEADER_LEN + b"ciphertext-bytes".len());
         let back = EncryptedMessage::decode(&bytes).unwrap();
         assert_eq!(back.counter, 42);
         assert_eq!(back.kyber_gen, 7);
         assert_eq!(back.ecdh_pub, [9u8; 32]);
+        assert_eq!(back.ecdh_hint, [8u8; 32]);
         assert_eq!(back.ciphertext, b"ciphertext-bytes");
         assert!(EncryptedMessage::decode(&bytes[..10]).is_err());
     }
@@ -1616,6 +1738,55 @@ mod tests {
     }
 
     #[test]
+    fn forged_frame_does_not_consume_next_counter() {
+        let responder_kp = KyberKeypair::generate();
+        let (initiator, init) = HandshakeInitiator::initiate(&responder_kp.ek_bytes()).unwrap();
+        let (resp, mut sess_b, _k) = respond(&init, &responder_kp).unwrap();
+        let mut sess_a = initiator.finalize(&resp).unwrap();
+        let ad = b"a|b|2";
+        let genuine = sess_a.encrypt(b"real", ad).unwrap();
+        let forged = EncryptedMessage {
+            counter: 0,
+            kyber_gen: 0,
+            ecdh_pub: genuine.ecdh_pub,
+            ecdh_hint: genuine.ecdh_hint,
+            ciphertext: vec![0u8; 32],
+        };
+        assert!(sess_b.decrypt(&forged, ad).is_err());
+        // The forged frame must not have advanced recv_counter/chain:
+        // the genuine message at the same counter still decrypts.
+        assert_eq!(sess_b.decrypt(&genuine, ad).unwrap(), b"real");
+        let next = sess_a.encrypt(b"next", ad).unwrap();
+        assert_eq!(sess_b.decrypt(&next, ad).unwrap(), b"next");
+    }
+
+    #[test]
+    fn forged_frame_does_not_consume_skipped_key() {
+        let responder_kp = KyberKeypair::generate();
+        let (initiator, init) = HandshakeInitiator::initiate(&responder_kp.ek_bytes()).unwrap();
+        let (resp, mut sess_b, _k) = respond(&init, &responder_kp).unwrap();
+        let mut sess_a = initiator.finalize(&resp).unwrap();
+        let ad = b"a|b|2";
+        let m0 = sess_a.encrypt(b"zero", ad).unwrap();
+        let m1 = sess_a.encrypt(b"one", ad).unwrap();
+        let m2 = sess_a.encrypt(b"two", ad).unwrap();
+        // Jump to m2 first so chain keys for 0 and 1 sit in `skipped`.
+        assert_eq!(sess_b.decrypt(&m2, ad).unwrap(), b"two");
+        // A forged frame claiming counter 0 must fail without burning the
+        // cached chain key for counter 0.
+        let forged = EncryptedMessage {
+            counter: 0,
+            kyber_gen: 0,
+            ecdh_pub: m0.ecdh_pub,
+            ecdh_hint: m0.ecdh_hint,
+            ciphertext: vec![0u8; 32],
+        };
+        assert!(sess_b.decrypt(&forged, ad).is_err());
+        assert_eq!(sess_b.decrypt(&m0, ad).unwrap(), b"zero");
+        assert_eq!(sess_b.decrypt(&m1, ad).unwrap(), b"one");
+    }
+
+    #[test]
     fn counter_gap_bounded() {
         let root = [2u8; 48];
         let (mut a, mut b) = Session::new_deterministic_for_test(root);
@@ -1625,5 +1796,72 @@ mod tests {
         let mut m = a.encrypt(b"hi", ad).unwrap();
         m.counter = MAX_SKIP + 5;
         assert!(b.decrypt(&m, ad).is_err());
+    }
+
+    fn pair() -> (Session, Session) {
+        let responder_kp = KyberKeypair::generate();
+        let (initiator, init) = HandshakeInitiator::initiate(&responder_kp.ek_bytes()).unwrap();
+        let (resp, sess_b, _k) = respond(&init, &responder_kp).unwrap();
+        let sess_a = initiator.finalize(&resp).unwrap();
+        (sess_a, sess_b)
+    }
+
+    #[test]
+    fn crossed_sends_decrypt_and_heal() {
+        let (mut a, mut b) = pair();
+        let ad = b"alice|bob|3";
+        // Both encrypt before either receives (simultaneous sends).
+        let ma = a.encrypt(b"a1", ad).unwrap();
+        let mb = b.encrypt(b"b1", ad).unwrap();
+        assert_eq!(a.decrypt(&mb, ad).unwrap(), b"b1");
+        assert_eq!(b.decrypt(&ma, ad).unwrap(), b"a1");
+        // Conversation continues normally after the crossing.
+        let m2 = a.encrypt(b"a2", ad).unwrap();
+        assert_eq!(b.decrypt(&m2, ad).unwrap(), b"a2");
+        let m3 = b.encrypt(b"b2", ad).unwrap();
+        assert_eq!(a.decrypt(&m3, ad).unwrap(), b"b2");
+    }
+
+    #[test]
+    fn crossed_bursts_decrypt_in_order() {
+        let (mut a, mut b) = pair();
+        let ad = b"alice|bob|3";
+        let sent_a: Vec<_> = (0..3)
+            .map(|i| a.encrypt(format!("a{i}").as_bytes(), ad).unwrap())
+            .collect();
+        let sent_b: Vec<_> = (0..3)
+            .map(|i| b.encrypt(format!("b{i}").as_bytes(), ad).unwrap())
+            .collect();
+        for (i, m) in sent_b.iter().enumerate() {
+            assert_eq!(a.decrypt(m, ad).unwrap(), format!("b{i}").as_bytes());
+        }
+        for (i, m) in sent_a.iter().enumerate() {
+            assert_eq!(b.decrypt(m, ad).unwrap(), format!("a{i}").as_bytes());
+        }
+    }
+
+    #[test]
+    fn kyber_rekey_forgery_and_replay_rejected_without_mutation() {
+        let (mut a, mut b) = pair();
+        let root_before = b.secrets.root_key;
+        let gen_before = b.kyber_generation;
+        // A's next rekey blob; B receives an attacker-tampered copy first.
+        let blob = a.kyber_rekey_initiate().unwrap();
+        let mut tampered = blob.clone();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 1;
+        assert!(b.kyber_rekey_receive(&tampered).is_err());
+        assert_eq!(b.secrets.root_key, root_before);
+        assert_eq!(b.kyber_generation, gen_before);
+        // The genuine blob still applies and converges both roots.
+        b.kyber_rekey_receive(&blob).unwrap();
+        assert_eq!(b.secrets.root_key, a.secrets.root_key);
+        // Replaying the same rekey after applying it must fail loudly and
+        // leave the healed root untouched.
+        let healed_root = b.secrets.root_key;
+        let healed_gen = b.kyber_generation;
+        assert!(b.kyber_rekey_receive(&blob).is_err());
+        assert_eq!(b.secrets.root_key, healed_root);
+        assert_eq!(b.kyber_generation, healed_gen);
     }
 }
